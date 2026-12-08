@@ -71,6 +71,23 @@ def oid(v):
     return ObjectId(v)
 
 
+def path_oid(v, what="Not found"):
+    """An id from the URL: a clean 404 instead of a crash when it isn't valid."""
+    if not isinstance(v, str) or not ObjectId.is_valid(v):
+        raise HTTPException(status_code=404, detail=what)
+    return ObjectId(v)
+
+
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+
+
+def _color(value: str, field: str) -> str:
+    v = (value or "").strip()
+    if not HEX_COLOR.fullmatch(v):
+        raise HTTPException(status_code=400, detail=f"{field} must be a colour like #7380b6.")
+    return v
+
+
 def clean(doc):
     if not doc:
         return doc
@@ -144,7 +161,8 @@ def require_owner(s):
 
 # ============ AUTH ============
 @api.post("/auth/register")
-async def register(data: RegisterInput):
+async def register(data: RegisterInput, request: Request):
+    await SEC.enforce_limit(f"register:ip:{SEC.client_ip(request)}", 5, 3600, "Too many sign-ups from here. Try again later.")
     email = data.email.lower()
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -387,11 +405,17 @@ async def logout(response: Response, user=Depends(A.get_current_user)):
     return {"ok": True}
 
 
+def _token_hash(token: str) -> str:
+    import hashlib
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 async def _create_and_send_reset(user: dict):
     token = secrets.token_urlsafe(32)
     expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    # Only a hash is stored: a database leak doesn't hand out reset links.
     await db.password_reset_tokens.insert_one({
-        "token": token, "user_id": str(user["_id"]), "expires_at": expires, "used": False})
+        "token_hash": _token_hash(token), "user_id": str(user["_id"]), "expires_at": expires, "used": False})
     reset_url = f"{os.environ['FRONTEND_URL']}/reset-password?token={token}"
     await email_util.send_email(
         to=user["email"], subject="Reset your Clara Campaigns password",
@@ -399,8 +423,13 @@ async def _create_and_send_reset(user: dict):
 
 
 @api.post("/auth/forgot-password")
-async def forgot_password(data: ForgotInput):
+async def forgot_password(data: ForgotInput, request: Request):
     email = data.email.lower()
+    await SEC.enforce_limit(f"forgot:ip:{SEC.client_ip(request)}", 5, 900, "Too many requests. Try again in 15 minutes.")
+    # Per address: quietly stop mailing after 3 an hour (same answer, so no account check).
+    if await SEC.hit_count(f"forgot:mail:{email}", 3600) >= 3:
+        return {"ok": True}
+    await SEC.add_hit(f"forgot:mail:{email}", 3600)
     user = await db.users.find_one({"email": email})
     if user:
         try:
@@ -412,13 +441,14 @@ async def forgot_password(data: ForgotInput):
 
 @api.post("/auth/reset-password")
 async def reset_password(data: ResetInput):
-    rec = await db.password_reset_tokens.find_one({"token": data.token})
+    rec = await db.password_reset_tokens.find_one({"token_hash": _token_hash(data.token)})
     if not rec or rec.get("used") or rec["expires_at"] < datetime.now(timezone.utc).isoformat():
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
     await db.users.update_one({"_id": oid(rec["user_id"])},
                               {"$set": {"password_hash": A.hash_password(data.password)},
                                "$inc": {"token_version": 1}})
-    await db.password_reset_tokens.update_one({"token": data.token}, {"$set": {"used": True}})
+    await db.password_reset_tokens.update_one({"_id": rec["_id"]}, {"$set": {"used": True}})
+    await db.password_reset_tokens.update_many({"user_id": rec["user_id"], "used": False}, {"$set": {"used": True}})
     return {"ok": True}
 
 
@@ -469,7 +499,13 @@ async def delete_company(company_id: str, user=Depends(A.get_current_user)):
 
 
 # ============ COMPANY BRANDING ============
+def _safe_color(v, fallback):
+    return v if isinstance(v, str) and HEX_COLOR.fullmatch(v) else fallback
+
+
 def _branding_out(company):
+    company = {**company, "brand_primary": _safe_color(company.get("brand_primary"), None),
+               "brand_accent": _safe_color(company.get("brand_accent"), None)}
     return {
         "id": str(company["_id"]),
         "name": company.get("name"),
@@ -504,9 +540,9 @@ async def update_branding(data: BrandingInput, s=Depends(scope)):
     if data.name is not None and data.name.strip():
         upd["name"] = data.name.strip()[:160]
     if data.brand_primary is not None:
-        upd["brand_primary"] = data.brand_primary
+        upd["brand_primary"] = _color(data.brand_primary, "Primary colour")
     if data.brand_accent is not None:
-        upd["brand_accent"] = data.brand_accent
+        upd["brand_accent"] = _color(data.brand_accent, "Accent colour")
     if data.website is not None:
         upd["website"] = _clean_website(data.website)
     if upd:
@@ -599,7 +635,7 @@ async def update_category(category_id: str, data: CategoryInput, s=Depends(scope
 
 @api.delete("/categories/{category_id}")
 async def delete_category(category_id: str, s=Depends(scope)):
-    await db.categories.delete_one({"_id": oid(category_id), "company_id": s["company_id"]})
+    await db.categories.delete_one({"_id": path_oid(category_id, "Category not found"), "company_id": s["company_id"]})
     await db.contacts.update_many({"company_id": s["company_id"]}, {"$pull": {"categories": category_id}})
     return {"ok": True}
 
@@ -625,7 +661,7 @@ def _subscribe_out(company):
     public_base = _public_base()
     public_url = f"{public_base}/subscribe/{api_key}" if api_key else None
     embed = (f'<a href="{public_url}" target="_blank" rel="noopener" '
-             f'style="display:inline-block;padding:12px 22px;background:{company.get("brand_primary") or "#7380b6"};'
+             f'style="display:inline-block;padding:12px 22px;background:{_safe_color(company.get("brand_primary"), "#7380b6")};'
              f'color:#fff;border-radius:9999px;font-family:sans-serif;text-decoration:none;font-weight:600;">'
              f'Subscribe to our newsletter</a>') if public_url else None
     iframe = f'<iframe src="{public_url}" width="100%" height="640" style="border:0;" title="Subscribe"></iframe>' if public_url else None
@@ -708,8 +744,8 @@ async def public_form(api_key: str):
     return {
         "company_name": company.get("name"),
         "logo_url": company.get("logo_url"),
-        "brand_primary": company.get("brand_primary") or "#7380b6",
-        "brand_accent": company.get("brand_accent") or "#0F172A",
+        "brand_primary": _safe_color(company.get("brand_primary"), "#7380b6"),
+        "brand_accent": _safe_color(company.get("brand_accent"), "#0F172A"),
         "website": company.get("website") or "",
         "form_title": company.get("form_title") or f"Subscribe to {company.get('name', 'our newsletter')}",
         "form_intro": company.get("form_intro") or "Stay in the loop — sign up to receive our latest news and updates.",
@@ -787,7 +823,11 @@ async def public_subscribe(api_key: str, data: PublicSubscribeInput, request: Re
             "last_name": data.last_name, "city": data.city, "company": "", "tags": [],
             "categories": cats, "status": "pending", "source": "subscribe_form", "created_at": now_iso()})
         contact_id = str(res.inserted_id)
-    await _send_optin(company, contact_id, email)
+    # At most 3 confirmation mails a day to one address, whoever fills in the form.
+    optin_key = f"optin:{company_id}:{email}"
+    if await SEC.hit_count(optin_key, 86400) < 3:
+        await SEC.add_hit(optin_key, 86400)
+        await _send_optin(company, contact_id, email)
     await db.companies.update_one({"_id": company["_id"]},
                                   {"$set": {"api_connected": True, "api_last_used": now_iso()}})
     return {"ok": True, "thankyou": thankyou}
@@ -1113,6 +1153,18 @@ async def test_company_smtp(s=Depends(scope)):
 
 
 # ============ CONTACTS ============
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_IMPORT_ROWS = 50000
+_EMAIL_RE = re.compile(r"[^@\s<>\"']+@[^@\s<>\"']+\.[^@\s<>\"']+")
+
+
+async def _own_categories(company_id: str, ids) -> list:
+    """Only categories of this workspace."""
+    ids = [c for c in (ids or []) if isinstance(c, str) and ObjectId.is_valid(c)]
+    if not ids:
+        return []
+    found = await db.categories.find({"company_id": company_id, "_id": {"$in": [ObjectId(c) for c in ids]}}, {"_id": 1}).to_list(500)
+    return [str(c["_id"]) for c in found]
 @api.get("/contacts")
 async def list_contacts(s=Depends(scope)):
     rows = await db.contacts.find({"company_id": s["company_id"]}).sort("created_at", -1).to_list(5000)
@@ -1125,7 +1177,7 @@ async def create_contact(data: ContactInput, s=Depends(scope)):
     if await db.contacts.find_one({"company_id": s["company_id"], "email": email}):
         raise HTTPException(status_code=400, detail="Contact already exists")
     payload = data.model_dump()
-    payload["categories"] = payload.pop("category_ids", [])
+    payload["categories"] = await _own_categories(s["company_id"], payload.pop("category_ids", []))
     doc = {**payload, "email": email, "company_id": s["company_id"],
            "user_id": s["user"]["id"], "status": "subscribed", "source": "manual", "created_at": now_iso()}
     res = await db.contacts.insert_one(doc)
@@ -1135,7 +1187,7 @@ async def create_contact(data: ContactInput, s=Depends(scope)):
 
 @api.put("/contacts/{contact_id}")
 async def update_contact(contact_id: str, data: ContactUpdateInput, s=Depends(scope)):
-    existing = await db.contacts.find_one({"_id": oid(contact_id), "company_id": s["company_id"]})
+    existing = await db.contacts.find_one({"_id": path_oid(contact_id, "Contact not found"), "company_id": s["company_id"]})
     if not existing:
         raise HTTPException(status_code=404, detail="Contact not found")
     upd = {}
@@ -1157,7 +1209,7 @@ async def update_contact(contact_id: str, data: ContactUpdateInput, s=Depends(sc
     if data.tags is not None:
         upd["tags"] = data.tags
     if data.category_ids is not None:
-        upd["categories"] = data.category_ids
+        upd["categories"] = await _own_categories(s["company_id"], data.category_ids)
     if upd:
         await db.contacts.update_one({"_id": oid(contact_id)}, {"$set": upd})
     doc = await db.contacts.find_one({"_id": oid(contact_id)})
@@ -1166,7 +1218,7 @@ async def update_contact(contact_id: str, data: ContactUpdateInput, s=Depends(sc
 
 @api.delete("/contacts/{contact_id}")
 async def delete_contact(contact_id: str, s=Depends(scope)):
-    await db.contacts.delete_one({"_id": oid(contact_id), "company_id": s["company_id"]})
+    await db.contacts.delete_one({"_id": path_oid(contact_id, "Contact not found"), "company_id": s["company_id"]})
     return {"ok": True}
 
 
@@ -1179,6 +1231,7 @@ async def delete_all_contacts(s=Depends(scope)):
 
 @api.get("/contacts/{contact_id}/history")
 async def contact_history(contact_id: str, s=Depends(scope)):
+    path_oid(contact_id, "Contact not found")
     ds = await db.deliveries.find({"contact_id": contact_id, "company_id": s["company_id"]}).to_list(1000)
     out = []
     for d in ds:
@@ -1204,7 +1257,10 @@ async def import_contacts(
     mode: str = Form("import"),
     s=Depends(scope),
 ):
-    content = (await file.read()).decode("utf-8-sig", errors="ignore")
+    raw = await file.read(MAX_IMPORT_BYTES + 1)
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="That file is too big. Split it into files under 5 MB.")
+    content = raw.decode("utf-8-sig", errors="ignore")
     reader = csv.DictReader(io.StringIO(content))
     if not reader.fieldnames:
         raise HTTPException(status_code=400, detail="Empty or invalid CSV")
@@ -1227,8 +1283,10 @@ async def import_contacts(
 
     parsed = []
     for row in reader:
-        email = (find_key(row, "email", "e-mail", "email address", "mail") or "").strip().lower()
-        if not email or "@" not in email:
+        if len(parsed) >= MAX_IMPORT_ROWS:
+            break
+        email = (find_key(row, "email", "e-mail", "email address", "mail") or "").strip().lower()[:254]
+        if not email or not _EMAIL_RE.fullmatch(email):
             continue
         parsed.append((email, row))
 
@@ -1254,10 +1312,10 @@ async def import_contacts(
         seen.add(email)
         tags_raw = find_key(row, "tags", "tag") or ""
         fields = {
-            "first_name": (find_key(row, "first_name", "firstname", "first name", "voornaam") or "").strip(),
-            "last_name": (find_key(row, "last_name", "lastname", "last name", "achternaam") or "").strip(),
-            "company": (find_key(row, "company", "bedrijf", "organization") or "").strip(),
-            "tags": [t.strip() for t in tags_raw.split(",") if t.strip()],
+            "first_name": (find_key(row, "first_name", "firstname", "first name", "voornaam") or "").strip()[:200],
+            "last_name": (find_key(row, "last_name", "lastname", "last name", "achternaam") or "").strip()[:200],
+            "company": (find_key(row, "company", "bedrijf", "organization") or "").strip()[:200],
+            "tags": [t.strip()[:60] for t in tags_raw.split(",") if t.strip()][:50],
         }
         if email in existing:
             if not overwrite:
@@ -1324,7 +1382,7 @@ async def create_campaign(data: CampaignInput, s=Depends(scope)):
 
 @api.get("/campaigns/{campaign_id}")
 async def get_campaign(campaign_id: str, s=Depends(scope)):
-    r = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    r = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not r:
         raise HTTPException(status_code=404, detail="Campaign not found")
     return clean(r)
@@ -1332,7 +1390,7 @@ async def get_campaign(campaign_id: str, s=Depends(scope)):
 
 @api.put("/campaigns/{campaign_id}")
 async def update_campaign(campaign_id: str, data: CampaignInput, s=Depends(scope)):
-    r = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    r = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not r:
         raise HTTPException(status_code=404, detail="Campaign not found")
     await db.campaigns.update_one({"_id": r["_id"]}, {"$set": {**data.model_dump(), "updated_at": now_iso(), "updated_by": s["user"]["id"]}})
@@ -1341,8 +1399,10 @@ async def update_campaign(campaign_id: str, data: CampaignInput, s=Depends(scope
 
 @api.delete("/campaigns/{campaign_id}")
 async def delete_campaign(campaign_id: str, s=Depends(scope)):
-    await db.campaigns.delete_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
-    await db.deliveries.delete_many({"campaign_id": campaign_id})
+    r = await db.campaigns.delete_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
+    if r.deleted_count:
+        # Only the statistics of a campaign that really was this workspace's.
+        await db.deliveries.delete_many({"campaign_id": campaign_id, "company_id": s["company_id"]})
     return {"ok": True}
 
 
@@ -1406,6 +1466,8 @@ def _apply_merge_tags(html: str, ct: dict) -> str:
 async def _start_send(campaign, company_id, contact_ids, user, category_ids=None):
     q = {"company_id": company_id, "status": {"$nin": ["unsubscribed", "pending"]}}
     if contact_ids:
+        if any(not (isinstance(c, str) and ObjectId.is_valid(c)) for c in contact_ids):
+            return {"error": "Some selected contacts don't exist."}
         q["_id"] = {"$in": [oid(c) for c in contact_ids]}
     elif category_ids:
         q["categories"] = {"$in": category_ids}
@@ -1445,7 +1507,7 @@ async def send_campaign(campaign_id: str, data: SendInput, s=Depends(scope)):
         raise HTTPException(status_code=403,
             detail=f"Send limit reached: {q_info['plan']} plan allows {q_info['limit']} campaigns per {q_info['window_days']} days. Upgrade your license to send more.")
 
-    campaign = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
     if not campaign.get("html"):
@@ -1459,7 +1521,7 @@ async def send_campaign(campaign_id: str, data: SendInput, s=Depends(scope)):
 
 @api.post("/campaigns/{campaign_id}/test")
 async def send_test_campaign(campaign_id: str, s=Depends(scope)):
-    campaign = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not campaign or not campaign.get("html"):
         raise HTTPException(status_code=400, detail="Campaign has no content yet.")
     company = await db.companies.find_one({"_id": oid(s["company_id"])})
@@ -1469,6 +1531,8 @@ async def send_test_campaign(campaign_id: str, s=Depends(scope)):
     to = s["user"].get("email")
     if not to:
         raise HTTPException(status_code=400, detail="Your account has no email address.")
+    SEC.check_smtp_target(cfg["host"], cfg["port"])  # the name may point somewhere else by now
+    await SEC.enforce_limit(f"testsend:{s['company_id']}", 20, 3600)
     public_base = _public_base()
     track_id = uuid.uuid4().hex
     name = s["user"].get("name") or ""
@@ -1479,7 +1543,8 @@ async def send_test_campaign(campaign_id: str, s=Depends(scope)):
     try:
         await email_util.send_newsletter_via_smtp(cfg=cfg, subject=subject, html=html, to_email=to, to_name=name or None)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Test send failed: {str(exc)[:200]}")
+        logger.warning(f"test send failed for company {s['company_id']}: {exc}")
+        raise HTTPException(status_code=400, detail="Test send failed. Check your SMTP settings and try again.")
     await db.send_events.insert_one({"user_id": s["user"]["id"], "company_id": s["company_id"],
                                      "campaign_id": campaign_id, "send_type": "test",
                                      "category_ids": [], "recipients": 1, "ts": now_iso()})
@@ -1489,7 +1554,9 @@ async def send_test_campaign(campaign_id: str, s=Depends(scope)):
 @api.put("/company/timezone")
 async def set_company_timezone(data: TimezoneInput, s=Depends(scope)):
     tz = (data.timezone or "").strip()
-    if not tz or len(tz) > 64:
+    try:
+        ZoneInfo(tz)
+    except Exception:
         raise HTTPException(status_code=400, detail="Invalid timezone.")
     await db.companies.update_one({"_id": oid(s["company_id"])}, {"$set": {"timezone": tz}})
     return {"ok": True, "timezone": tz}
@@ -1502,22 +1569,33 @@ async def schedule_campaign(campaign_id: str, data: ScheduleInput, s=Depends(sco
     lic = full.get("license", {})
     if user["role"] != "admin" and not lic.get("active"):
         raise HTTPException(status_code=403, detail="No active license. Please contact your administrator.")
-    campaign = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
     if not campaign.get("html"):
         raise HTTPException(status_code=400, detail="Campaign has no content yet")
+    try:
+        when = datetime.fromisoformat(data.scheduled_at.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Pick a valid date and time.")
+    if when.tzinfo is None:
+        raise HTTPException(status_code=400, detail="The time needs a time zone.")
+    when = when.astimezone(timezone.utc)
+    if when <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Pick a moment in the future.")
+    if when > datetime.now(timezone.utc) + timedelta(days=366):
+        raise HTTPException(status_code=400, detail="You can schedule up to a year ahead.")
     await db.campaigns.update_one({"_id": campaign["_id"]}, {"$set": {
-        "status": "scheduled", "scheduled_at": data.scheduled_at,
+        "status": "scheduled", "scheduled_at": when.isoformat(),
         "scheduled_contacts": data.contact_ids, "scheduled_categories": data.category_ids}})
-    return {"ok": True, "scheduled_at": data.scheduled_at}
+    return {"ok": True, "scheduled_at": when.isoformat()}
 
 
 @api.post("/campaigns/{campaign_id}/unschedule")
 async def unschedule_campaign(campaign_id: str, s=Depends(scope)):
     await db.campaigns.update_one(
-        {"_id": oid(campaign_id), "company_id": s["company_id"]},
-        {"$set": {"status": "draft"}, "$unset": {"scheduled_at": "", "scheduled_contacts": ""}})
+        {"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]},
+        {"$set": {"status": "draft"}, "$unset": {"scheduled_at": "", "scheduled_contacts": "", "scheduled_categories": ""}})
     return {"ok": True}
 
 
@@ -1528,7 +1606,7 @@ async def get_quota(user=Depends(A.get_current_user)):
 
 @api.get("/campaigns/{campaign_id}/stats")
 async def campaign_stats(campaign_id: str, s=Depends(scope)):
-    campaign = await db.campaigns.find_one({"_id": oid(campaign_id), "company_id": s["company_id"]})
+    campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]})
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
     deliveries = await db.deliveries.find({"campaign_id": campaign_id}).to_list(10000)
@@ -1891,6 +1969,37 @@ async def analytics(s=Depends(scope),
             "by_weekday": [sum(open_matrix[w]) for w in range(7)],
         },
     }
+
+
+# ============ BROWSER PROTECTION ============
+# Writes from a browser must come from our own frontend. SameSite=Lax cookies
+# still travel between subdomains of one site, so check the Origin as well.
+# Public endpoints (subscribe form, unsubscribe, tracking) are open by design.
+_PUBLIC_WRITE_PREFIXES = ("/api/public/", "/api/unsubscribe/", "/api/track/")
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+MAX_BODY_BYTES = 12 * 1024 * 1024
+
+
+@app.middleware("http")
+async def browser_protection(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/"):
+        origin = (request.headers.get("origin") or "").rstrip("/")
+        if origin and origin not in _CORS_ORIGINS and not request.url.path.startswith(_PUBLIC_WRITE_PREFIXES):
+            return FastResponse(content='{"detail":"Cross-site request refused"}', status_code=403, media_type="application/json")
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return FastResponse(content='{"detail":"Request too large"}', status_code=413, media_type="application/json")
+    response = await call_next(request)
+    for k, v in _SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 app.include_router(api)

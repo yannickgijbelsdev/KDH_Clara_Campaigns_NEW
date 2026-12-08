@@ -27,19 +27,26 @@ class BaseDocument(BaseModel):
 
 
 # ---------- Auth ----------
+# Passwords: at least 10 characters; bcrypt only reads the first 72 bytes.
+PASSWORD = dict(min_length=10, max_length=72)
+SHORT = 200     # names, labels, subjects
+LONG = 2000     # intros, descriptions, messages
+HEX_COLOR = r"^#[0-9a-fA-F]{3,8}$"
+
+
 class RegisterInput(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=6, max_length=200)
+    password: str = Field(**PASSWORD)
     name: str = Field(min_length=1, max_length=120)
 
 
 class LoginInput(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=200)
 
 
 class MfaVerifyInput(BaseModel):
-    mfa_token: str
+    mfa_token: str = Field(max_length=2000)
     code: str = Field(min_length=6, max_length=64)
 
 
@@ -55,8 +62,8 @@ class MfaSensitiveInput(BaseModel):
 
 
 class PasswordChangeInput(BaseModel):
-    current_password: str
-    new_password: str = Field(min_length=6, max_length=200)
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(**PASSWORD)
 
 
 class ForgotInput(BaseModel):
@@ -64,59 +71,59 @@ class ForgotInput(BaseModel):
 
 
 class ResetInput(BaseModel):
-    token: str
-    password: str = Field(min_length=6, max_length=200)
+    token: str = Field(max_length=200)
+    password: str = Field(**PASSWORD)
 
 
 # ---------- Contacts ----------
 class ContactInput(BaseModel):
     email: EmailStr
-    first_name: Optional[str] = ""
-    last_name: Optional[str] = ""
-    company: Optional[str] = ""
-    city: Optional[str] = ""
-    tags: List[str] = []
-    category_ids: List[str] = []
+    first_name: Optional[str] = Field(default="", max_length=SHORT)
+    last_name: Optional[str] = Field(default="", max_length=SHORT)
+    company: Optional[str] = Field(default="", max_length=SHORT)
+    city: Optional[str] = Field(default="", max_length=SHORT)
+    tags: List[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=50)
+    category_ids: List[str] = Field(default_factory=list, max_length=200)
 
 
 class ContactUpdateInput(BaseModel):
     email: Optional[EmailStr] = None
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    company: Optional[str] = None
-    city: Optional[str] = None
-    tags: Optional[List[str]] = None
-    category_ids: Optional[List[str]] = None
+    first_name: Optional[str] = Field(default=None, max_length=SHORT)
+    last_name: Optional[str] = Field(default=None, max_length=SHORT)
+    company: Optional[str] = Field(default=None, max_length=SHORT)
+    city: Optional[str] = Field(default=None, max_length=SHORT)
+    tags: Optional[List[Annotated[str, Field(max_length=60)]]] = Field(default=None, max_length=50)
+    category_ids: Optional[List[str]] = Field(default=None, max_length=200)
 
 
 class CategoryInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    description: Optional[str] = ""
-    color: Optional[str] = "#7380b6"
+    description: Optional[str] = Field(default="", max_length=LONG)
+    color: Optional[str] = Field(default="#7380b6", pattern=HEX_COLOR)
 
 
 class SubscribeSettingsInput(BaseModel):
-    website: Optional[str] = None
-    form_title: Optional[str] = None
-    form_intro: Optional[str] = None
-    form_thankyou: Optional[str] = None
+    website: Optional[str] = Field(default=None, max_length=300)
+    form_title: Optional[str] = Field(default=None, max_length=SHORT)
+    form_intro: Optional[str] = Field(default=None, max_length=LONG)
+    form_thankyou: Optional[str] = Field(default=None, max_length=LONG)
     collect_city: Optional[bool] = None
     collect_categories: Optional[bool] = None
     active: Optional[bool] = None
-    label_first_name: Optional[str] = None
-    label_last_name: Optional[str] = None
-    label_email: Optional[str] = None
-    label_city: Optional[str] = None
-    label_categories: Optional[str] = None
-    submit_text: Optional[str] = None
+    label_first_name: Optional[str] = Field(default=None, max_length=SHORT)
+    label_last_name: Optional[str] = Field(default=None, max_length=SHORT)
+    label_email: Optional[str] = Field(default=None, max_length=SHORT)
+    label_city: Optional[str] = Field(default=None, max_length=SHORT)
+    label_categories: Optional[str] = Field(default=None, max_length=SHORT)
+    submit_text: Optional[str] = Field(default=None, max_length=80)
 
 
 class PublicSubscribeInput(BaseModel):
     first_name: str = Field(default="", max_length=120)
     last_name: str = Field(default="", max_length=120)
     email: EmailStr
-    city: Optional[str] = ""
-    category_ids: List[str] = []
+    city: Optional[str] = Field(default="", max_length=SHORT)
+    category_ids: List[str] = Field(default_factory=list, max_length=100)
 
 
 class PlanRequestInput(BaseModel):
@@ -134,9 +141,9 @@ class Block(BaseModel):
 class CampaignInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     subject: str = Field(default="", max_length=300)
-    preheader: Optional[str] = ""
-    blocks: List[Block] = []
-    html: str = ""
+    preheader: Optional[str] = Field(default="", max_length=500)
+    blocks: List[Block] = Field(default_factory=list, max_length=500)
+    html: str = Field(default="", max_length=2_000_000)
 
 
 class CompanyInput(BaseModel):
@@ -144,14 +151,14 @@ class CompanyInput(BaseModel):
 
 
 class BrandingInput(BaseModel):
-    name: Optional[str] = None
-    brand_primary: Optional[str] = None
-    brand_accent: Optional[str] = None
-    website: Optional[str] = None
+    name: Optional[str] = Field(default=None, max_length=160)
+    brand_primary: Optional[str] = Field(default=None, max_length=20)
+    brand_accent: Optional[str] = Field(default=None, max_length=20)
+    website: Optional[str] = Field(default=None, max_length=300)
 
 
 class AdminCompaniesInput(BaseModel):
-    company_ids: List[str] = []
+    company_ids: List[str] = Field(default_factory=list, max_length=2000)
 
 
 class AdminUserUpdateInput(BaseModel):
@@ -179,11 +186,11 @@ class SmtpConfigInput(BaseModel):
 
 
 class SendInput(BaseModel):
-    contact_ids: Optional[List[str]] = None  # None = all contacts
-    category_ids: Optional[List[str]] = None
+    contact_ids: Optional[List[str]] = Field(default=None, max_length=50000)  # None = all contacts
+    category_ids: Optional[List[str]] = Field(default=None, max_length=200)
 
 
 class ScheduleInput(BaseModel):
-    scheduled_at: str
-    contact_ids: Optional[List[str]] = None
-    category_ids: Optional[List[str]] = None
+    scheduled_at: str = Field(max_length=40)
+    contact_ids: Optional[List[str]] = Field(default=None, max_length=50000)
+    category_ids: Optional[List[str]] = Field(default=None, max_length=200)

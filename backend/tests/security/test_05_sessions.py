@@ -1,5 +1,7 @@
 """5. Sessions can be revoked."""
 import asyncio
+
+import server
 import time
 
 import pyotp
@@ -32,7 +34,7 @@ def test_password_reset_revokes_token(client, db, make_user, login):
     token = login(email, pw, secret)
     user = asyncio.run(db.users.find_one({"email": email}))
     asyncio.run(db.password_reset_tokens.insert_one({
-        "token": "reset-abc", "user_id": str(user["_id"]), "used": False,
+        "token_hash": server._token_hash("reset-abc"), "user_id": str(user["_id"]), "used": False,
         "expires_at": "2999-01-01T00:00:00+00:00"}))
     client.cookies.clear()
     assert client.post("/api/auth/reset-password", json={"token": "reset-abc", "password": "Reset-Password-1"}).status_code == 200
