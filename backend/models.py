@@ -47,6 +47,13 @@ class MfaCodeInput(BaseModel):
     code: str = Field(min_length=6, max_length=64)
 
 
+class MfaSensitiveInput(BaseModel):
+    """For actions that replace the second factor: current password plus a
+    current authenticator or backup code."""
+    password: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=6, max_length=64)
+
+
 class PasswordChangeInput(BaseModel):
     current_password: str
     new_password: str = Field(min_length=6, max_length=200)

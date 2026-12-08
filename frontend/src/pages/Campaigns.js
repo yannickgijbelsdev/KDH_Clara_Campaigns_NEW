@@ -54,7 +54,7 @@ function CampaignThumb({ html, name }) {
   }
   return (
     <div data-testid="campaign-thumb" className="h-12 w-12 rounded-2xl overflow-hidden border border-slate-200 bg-[#ffffff] shrink-0 relative">
-      <iframe title="preview" srcDoc={html} tabIndex={-1} scrolling="no" aria-hidden="true"
+      <iframe title="preview" srcDoc={html} sandbox="" tabIndex={-1} scrolling="no" aria-hidden="true"
         className="pointer-events-none border-0"
         style={{ width: "600px", height: "600px", transform: "scale(0.08)", transformOrigin: "top left" }} />
     </div>

@@ -12,6 +12,8 @@ from db import db
 
 JWT_ALGORITHM = "HS256"
 ISSUER = "Clara Campaigns"
+# Session lifetime. Kept short; the session lives only in an httpOnly cookie.
+ACCESS_TOKEN_HOURS = int(os.environ.get("ACCESS_TOKEN_HOURS", "12"))
 
 
 def get_jwt_secret() -> str:
@@ -29,21 +31,26 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, email: str) -> str:
+def create_access_token(user_id: str, email: str, token_version: int = 0) -> str:
+    """Session token. `tv` must match the user's token_version, so bumping
+    that version (logout, password change/reset, 2FA reset) revokes it."""
     payload = {
         "sub": user_id,
         "email": email,
         "type": "access",
-        "exp": datetime.now(timezone.utc) + timedelta(days=7),
+        "tv": int(token_version or 0),
+        "exp": datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_HOURS),
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def create_mfa_token(user_id: str, setup: bool) -> str:
+    import secrets as _secrets
     payload = {
         "sub": user_id,
         "type": "mfa",
         "setup": setup,
+        "jti": _secrets.token_urlsafe(16),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
@@ -71,8 +78,24 @@ def totp_uri(secret: str, email: str) -> str:
     return pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name=ISSUER)
 
 
+def totp_step(secret: str, code: str):
+    """Return the time step a TOTP code belongs to (now, one before or one
+    after), or None when it is not valid. Callers store the last used step
+    and refuse codes at or before it, so a code cannot be replayed."""
+    code = (code or "").strip()
+    if not code.isdigit():
+        return None
+    totp = pyotp.TOTP(secret)
+    now = datetime.now(timezone.utc)
+    current = totp.timecode(now)
+    for step in (current - 1, current, current + 1):
+        if totp.generate_otp(step) == code:
+            return step
+    return None
+
+
 def verify_totp(secret: str, code: str) -> bool:
-    return pyotp.TOTP(secret).verify(code, valid_window=1)
+    return totp_step(secret, code) is not None
 
 
 def make_unsub_token(company_id: str, contact_id: str) -> str:
@@ -106,25 +129,25 @@ def qr_data_url(uri: str) -> str:
 
 
 async def get_current_user(request: Request) -> dict:
+    # One transport only: the httpOnly session cookie.
     token = request.cookies.get("access_token")
-    if not token:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Bearer "):
-            token = auth_header[7:]
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
     try:
         payload = decode_token(token)
-        if payload.get("type") != "access":
+        if payload.get("type") != "access" or not ObjectId.is_valid(payload.get("sub", "")):
             raise HTTPException(status_code=401, detail="Invalid token type")
         user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
+        if int(payload.get("tv", -1)) != int(user.get("token_version", 0) or 0):
+            raise HTTPException(status_code=401, detail="Session expired")
         user["id"] = str(user.pop("_id"))
         user.pop("password_hash", None)
         user.pop("totp_secret", None)
         user.pop("backup_codes", None)
         user.pop("mfa_pending_secret", None)
+        user.pop("totp_last_step", None)
         return user
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")

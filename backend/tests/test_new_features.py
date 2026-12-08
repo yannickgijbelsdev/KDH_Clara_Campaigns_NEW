@@ -2,6 +2,7 @@
 Tests for new iteration features: Admin role, Licensing, Companies/Workspaces, X-Company-Id scoping.
 """
 import os
+ADMIN_TEST_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")  # never hardcode passwords
 import uuid
 import time
 import pytest
@@ -41,7 +42,7 @@ def _register_and_login(name="Test"):
 def _login_yannick():
     """Login as seeded admin yannick using totp secret from mongo."""
     email = "yannick.gijbels@koodh.com"
-    pwd = "Koodh2026!"
+    pwd = ADMIN_TEST_PASSWORD
     r = requests.post(f"{API}/auth/login", json={"email": email, "password": pwd})
     assert r.status_code == 200, r.text
     body = r.json()

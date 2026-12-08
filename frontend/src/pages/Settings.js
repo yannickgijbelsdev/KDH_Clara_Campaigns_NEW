@@ -84,8 +84,10 @@ function PasswordCard() {
     setBusy(true);
     try {
       await api.put("/auth/password", { current_password: f.current_password, new_password: f.new_password });
-      toast.success("Password changed");
       setF({ current_password: "", new_password: "", confirm: "" });
+      // Changing the password signs out every session, this one too.
+      toast.success("Password changed. Please sign in with your new password.");
+      setTimeout(() => window.location.assign("/login"), 1200);
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail));
     }
@@ -145,26 +147,35 @@ function MfaCard() {
   const [busy, setBusy] = useState(false);
   const [reset, setReset] = useState(null); // { secret, qr } | "confirm"
   const [code, setCode] = useState("");
+  // Changing the second factor needs the password and a current code first.
+  const [verifyFor, setVerifyFor] = useState(null); // "codes" | "reset" | null
+  const [verifyPw, setVerifyPw] = useState("");
+  const [verifyCode, setVerifyCode] = useState("");
   const confirm = useConfirm();
+  const proof = () => ({ password: verifyPw, code: verifyCode.trim() });
+  const closeVerify = () => { setVerifyFor(null); setVerifyPw(""); setVerifyCode(""); };
 
   const loadStatus = () => api.get("/auth/mfa/backup-codes/status").then((r) => setStatus(r.data)).catch(() => {});
   useEffect(() => { loadStatus(); }, []);
 
   const regenerate = async () => {
     if (status?.generated && !(await confirm({ title: "Regenerate backup codes?", message: "Your old backup codes will immediately stop working.", confirmText: "Regenerate", danger: false }))) return;
-    setBusy(true);
-    try {
-      const { data } = await api.post("/auth/mfa/backup-codes");
-      setCodes(data.codes); loadStatus();
-    } catch (err) { toast.error(formatApiErrorDetail(err.response?.data?.detail)); }
-    setBusy(false);
+    setVerifyFor("codes");
   };
 
-  const startReset = async () => {
+  const startReset = () => setVerifyFor("reset");
+
+  const submitVerify = async () => {
     setBusy(true);
     try {
-      const { data } = await api.post("/auth/mfa/reset/start");
-      setReset(data); setCode("");
+      if (verifyFor === "codes") {
+        const { data } = await api.post("/auth/mfa/backup-codes", proof());
+        setCodes(data.codes); loadStatus();
+      } else {
+        const { data } = await api.post("/auth/mfa/reset/start", proof());
+        setReset(data); setCode("");
+      }
+      closeVerify();
     } catch (err) { toast.error(formatApiErrorDetail(err.response?.data?.detail)); }
     setBusy(false);
   };
@@ -217,6 +228,30 @@ function MfaCard() {
           <ScanLine className="h-4 w-4" /> Reset MFA
         </button>
       </div>
+
+      <AnimatePresence>
+        {verifyFor && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden" data-testid="mfa-verify-panel">
+            <div className="mt-4 border border-slate-100 rounded-2xl p-5">
+              <p className="text-sm text-slate-600 mb-3">
+                {verifyFor === "codes" ? "To create new backup codes" : "To reset your authenticator"}, confirm it's you: enter your password and a current code from your authenticator app (or a backup code).
+              </p>
+              <input type="password" data-testid="mfa-verify-password" value={verifyPw} onChange={(e) => setVerifyPw(e.target.value)}
+                placeholder="Password" autoComplete="current-password" className={inp} />
+              <input data-testid="mfa-verify-code" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value)}
+                placeholder="Authenticator or backup code" autoComplete="one-time-code" className={`${inp} mt-3`} />
+              <div className="flex gap-2 mt-3">
+                <button onClick={closeVerify} className="flex-1 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
+                <button data-testid="mfa-verify-submit" onClick={submitVerify} disabled={busy || !verifyPw || verifyCode.trim().length < 6}
+                  className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full disabled:opacity-60">
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Continue
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {reset && (

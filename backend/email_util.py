@@ -324,6 +324,9 @@ def personalize_html(html: str, track_id: str, backend_url: str, company: dict =
     public_base = public_base or "https://campaigns.koodh.com"
     brand = (company.get("brand_primary") or "#7380b6").strip() or "#7380b6"
     website = (company.get("website") or "").strip()
+    # Only plain http(s) links, and always escaped (the value is user input).
+    if not re.match(r"^https?://[^\s\"'<>]+$", website, flags=re.I):
+        website = ""
     cid = str(company.get("_id")) if company.get("_id") else None
     logo_img = ""
     if company.get("logo_url"):
@@ -332,7 +335,7 @@ def personalize_html(html: str, track_id: str, backend_url: str, company: dict =
     elif company.get("logo_path") and cid:
         logo_img = (f'<img src="{backend_url}/api/company/{cid}/logo" alt="{_html.escape(company.get("name",""))}" '
                     f'width="120" style="max-width:120px;height:auto;display:block;border:0;margin:0 auto 18px;" />')
-    website_link = (f'<a href="{website}" style="color:{brand};text-decoration:none;font-weight:600;">{_html.escape(website)}</a><br/>'
+    website_link = (f'<a href="{_html.escape(website, quote=True)}" style="color:{brand};text-decoration:none;font-weight:600;">{_html.escape(website)}</a><br/>'
                     if website else "")
     unsub_url = unsub_url or f"{backend_url}/api/unsubscribe/{track_id}"
     clara_brand = (

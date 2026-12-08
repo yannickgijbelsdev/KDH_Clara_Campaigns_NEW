@@ -1,5 +1,6 @@
 """Backend tests for Batch C: categories, subscribe API, public form, plans, category-targeted send."""
 import os
+ADMIN_TEST_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")  # never hardcode passwords
 import time
 import pytest
 import requests
@@ -16,7 +17,7 @@ if not BASE:
 API = f"{BASE}/api"
 
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
-ADMIN_PW = "Koodh2026!"
+ADMIN_PW = ADMIN_TEST_PASSWORD
 ADMIN_API_KEY = "clr_Ed0z2JcUxEhJNGA8nXLDs8e1NnIh1p2M"
 
 mongo = MongoClient("mongodb://localhost:27017")

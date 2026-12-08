@@ -55,7 +55,7 @@ export default function Login() {
     setLoading(true);
     try {
       const { data } = await api.post("/auth/mfa/verify", { mfa_token: mfa.token, code: mfa.code });
-      setPendingAuth({ token: data.access_token, user: data.user });
+      setPendingAuth({ user: data.user });
       setWelcome(true);
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail));
@@ -92,7 +92,7 @@ export default function Login() {
           "Preparing your workspace to show all the data…",
         ]}
         onComplete={async () => {
-          if (pendingAuth) await login(pendingAuth.token, pendingAuth.user);
+          if (pendingAuth) await login(pendingAuth.user);
           navigate("/dashboard");
         }}
       />

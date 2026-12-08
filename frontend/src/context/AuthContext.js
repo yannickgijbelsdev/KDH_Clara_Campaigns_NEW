@@ -3,6 +3,9 @@ import api from "@/lib/api";
 
 const AuthContext = createContext(null);
 
+// Older versions kept the session token in localStorage; it no longer belongs there.
+try { localStorage.removeItem("clara_token"); } catch { /* storage unavailable */ }
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
@@ -49,19 +52,17 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
-    if (localStorage.getItem("clara_token")) loadMe();
-    else { setUser(false); setReady(true); }
+    // Ask the server: the session cookie is httpOnly, so the page can't see it.
+    loadMe();
   }, []);
 
-  const login = async (token, u) => {
-    localStorage.setItem("clara_token", token);
+  const login = async (u) => {
     setUser(u);
     await loadCompanies();
   };
 
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch {}
-    localStorage.removeItem("clara_token");
     localStorage.removeItem("clara_company");
     setUser(false);
     setCompanies([]);

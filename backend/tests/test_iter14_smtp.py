@@ -8,6 +8,7 @@ Tests:
   - Campaign send returns mode simulation when SMTP not configured
 """
 import os
+ADMIN_TEST_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")  # never hardcode passwords
 import time
 import pyotp
 import pytest
@@ -15,7 +16,7 @@ import requests
 
 BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://inbox-pro-64.preview.emergentagent.com"
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
-ADMIN_PASSWORD = "KYLovie13monx"
+ADMIN_PASSWORD = ADMIN_TEST_PASSWORD
 ADMIN_TOTP = "VLGJTATFHVFPTFV7Q4FQL3ATFOGVVB5Q"
 
 

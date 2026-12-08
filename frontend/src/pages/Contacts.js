@@ -46,14 +46,15 @@ export default function Contacts() {
   const SOURCE_LABEL = { imported: "Imported", subscribe_form: "Form", manual: "Manual" };
   const contactTags = (c) => {
     const out = [];
-    out.push({ label: c.status === "unsubscribed" ? "Unsubscribed" : "Subscribed", kind: c.status === "unsubscribed" ? "unsub" : "sub" });
+    if (c.status === "pending") out.push({ label: "Awaiting confirmation", kind: "pending" });
+    else out.push({ label: c.status === "unsubscribed" ? "Unsubscribed" : "Subscribed", kind: c.status === "unsubscribed" ? "unsub" : "sub" });
     if (c.source && SOURCE_LABEL[c.source]) out.push({ label: SOURCE_LABEL[c.source], kind: "source" });
     (c.categories || []).forEach((id) => catMap[id] && out.push({ label: catMap[id], kind: "cat" }));
     (c.tags || []).forEach((t) => out.push({ label: t, kind: "tag" }));
     return out;
   };
   const TAG_CLS = {
-    sub: "bg-emerald-50 text-emerald-600", unsub: "bg-rose-50 text-rose-600",
+    sub: "bg-emerald-50 text-emerald-600", unsub: "bg-rose-50 text-rose-600", pending: "bg-amber-50 text-amber-600",
     source: "bg-slate-100 text-slate-500", cat: "bg-indigo-50 text-indigo-600", tag: "bg-amber-50 text-amber-600",
   };
 
@@ -207,11 +208,12 @@ export default function Contacts() {
   };
 
   const isUnsub = (c) => c.status === "unsubscribed";
-  const subCount = contacts.filter((c) => !isUnsub(c)).length;
+  const isPending = (c) => c.status === "pending";
+  const subCount = contacts.filter((c) => !isUnsub(c) && !isPending(c)).length;
   const unsubCount = contacts.filter(isUnsub).length;
 
   const filtered = contacts.filter((c) => {
-    if (group === "subscribed" && isUnsub(c)) return false;
+    if (group === "subscribed" && (isUnsub(c) || isPending(c))) return false;
     if (group === "unsubscribed" && !isUnsub(c)) return false;
     return [c.email, c.first_name, c.last_name, c.company].join(" ").toLowerCase().includes(q.toLowerCase());
   });

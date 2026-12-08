@@ -30,11 +30,38 @@ from models import (
     BrandingInput, AdminCompaniesInput, CategoryInput,
     SubscribeSettingsInput, PublicSubscribeInput, PlanRequestInput, now_iso,
     AdminUserUpdateInput, CompanyUpdateInput, SmtpConfigInput, TimezoneInput,
+    MfaSensitiveInput,
 )
 import email_util
 import storage
+import security as SEC
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Clara Campaigns API")
+
+def _cors_origin_list():
+    """Allowed browser origins. The app refuses to start without an explicit
+    list: '*' would let any website call the API as the signed-in user."""
+    raw = os.environ.get("CORS_ORIGINS", "").strip()
+    origins = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+    if not origins or any(o == "*" for o in origins):
+        raise RuntimeError("CORS_ORIGINS must list the frontend origin(s), e.g. https://campaigns.koodh.com. '*' or empty is not allowed.")
+    return origins
+
+
+_CORS_ORIGINS = _cors_origin_list()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    await startup()
+    yield
+    await shutdown()
+
+
+_docs = os.environ.get("ENABLE_API_DOCS", "").lower() in ("1", "true", "yes")
+app = FastAPI(title="Clara Campaigns API", lifespan=lifespan,
+              docs_url="/docs" if _docs else None, redoc_url=None,
+              openapi_url="/openapi.json" if _docs else None)
 api = APIRouter(prefix="/api")
 
 PIXEL = bytes.fromhex("47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b")
@@ -109,6 +136,12 @@ async def scope(request: Request, user=Depends(A.get_current_user)):
     return {"user": user, "company_id": str(company["_id"]), "company": company}
 
 
+def require_owner(s):
+    """Sensitive workspace settings: only the owner (or a platform admin)."""
+    if s["user"].get("role") != "admin" and s["company"].get("owner_id") != s["user"]["id"]:
+        raise HTTPException(status_code=403, detail="Only the workspace owner can do this.")
+
+
 # ============ AUTH ============
 @api.post("/auth/register")
 async def register(data: RegisterInput):
@@ -130,29 +163,73 @@ async def register(data: RegisterInput):
     return {"ok": True, "user_id": str(res.inserted_id), "email": email}
 
 
+SESSION_COOKIE = "access_token"
+
+
 async def _issue_session(user, response: Response):
-    token = A.create_access_token(str(user["_id"]), user["email"])
-    response.set_cookie("access_token", token, httponly=True, secure=True,
-                        samesite="none", max_age=604800, path="/")
-    return {"access_token": token, "user": clean(dict(user))}
+    token = A.create_access_token(str(user["_id"]), user["email"], user.get("token_version", 0))
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=True,
+                        samesite="lax", max_age=A.ACCESS_TOKEN_HOURS * 3600, path="/")
+    out = clean(dict(user))
+    out.pop("totp_last_step", None)
+    out.pop("token_version", None)
+    return {"user": out}
+
+
+async def _revoke_sessions(user_id):
+    """Invalidate every session token of this user."""
+    await db.users.update_one({"_id": oid(user_id) if not isinstance(user_id, ObjectId) else user_id},
+                              {"$inc": {"token_version": 1}})
+
+
+async def _check_totp(user: dict, code: str) -> bool:
+    """Check a TOTP code and refuse replays of an already used time step."""
+    step = A.totp_step(user.get("totp_secret") or "", code)
+    if step is None or step <= int(user.get("totp_last_step", -1) or -1):
+        return False
+    res = await db.users.update_one(
+        {"_id": user["_id"], "$or": [{"totp_last_step": {"$exists": False}}, {"totp_last_step": {"$lt": step}}]},
+        {"$set": {"totp_last_step": step}})
+    return res.modified_count == 1
+
+
+async def _check_backup_code(user: dict, code: str) -> bool:
+    for i, bc in enumerate(user.get("backup_codes", [])):
+        if not bc.get("used") and A.verify_password(code, bc["hash"]):
+            await db.users.update_one(
+                {"_id": user["_id"]},
+                {"$set": {f"backup_codes.{i}.used": True, f"backup_codes.{i}.used_at": now_iso()}})
+            return True
+    return False
+
+
+async def _check_second_factor(user: dict, code: str) -> bool:
+    code = (code or "").strip()
+    return await _check_totp(user, code) or await _check_backup_code(user, code)
+
+
+LOGIN_LIMIT = 5            # failed attempts per account
+LOGIN_IP_LIMIT = 20        # failed attempts per client IP
+LOGIN_WINDOW = 15 * 60
+MFA_LIMIT = 5              # wrong codes per MFA token and per user
 
 
 @api.post("/auth/login")
 async def login(data: LoginInput, request: Request):
     email = data.email.lower()
-    client_ip = request.headers.get("x-forwarded-for", request.client.host or "").split(",")[0].strip()
-    ident = f"{client_ip}:{email}" if client_ip else email
-    la = await db.login_attempts.find_one({"_id": ident})
-    if la and la.get("count", 0) >= 5 and time.time() - la.get("last", 0) < 900:
+    acct_key = f"login:acct:{email}"
+    ip_key = f"login:ip:{SEC.client_ip(request)}"
+    if (await SEC.hit_count(acct_key, LOGIN_WINDOW) >= LOGIN_LIMIT
+            or await SEC.hit_count(ip_key, LOGIN_WINDOW) >= LOGIN_IP_LIMIT):
         raise HTTPException(status_code=429, detail="Too many attempts. Try again in 15 minutes.")
 
     user = await db.users.find_one({"email": email})
     if not user or not A.verify_password(data.password, user["password_hash"]):
-        await db.login_attempts.update_one(
-            {"_id": ident}, {"$inc": {"count": 1}, "$set": {"last": time.time()}}, upsert=True)
+        await SEC.add_hit(acct_key, LOGIN_WINDOW)
+        await SEC.add_hit(ip_key, LOGIN_WINDOW)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    await db.login_attempts.delete_one({"_id": ident})
+    await SEC.clear_hits(acct_key)
     uid = str(user["_id"])
     if not user.get("mfa_enabled"):
         mfa_token = A.create_mfa_token(uid, setup=True)
@@ -168,24 +245,27 @@ async def mfa_verify(data: MfaVerifyInput, response: Response):
         payload = A.decode_token(data.mfa_token)
     except Exception:
         raise HTTPException(status_code=401, detail="MFA session expired. Please log in again.")
-    if payload.get("type") != "mfa":
+    if payload.get("type") != "mfa" or not payload.get("jti") or not ObjectId.is_valid(payload.get("sub", "")):
         raise HTTPException(status_code=401, detail="Invalid MFA token")
+    jti_key = f"mfa:jti:{payload['jti']}"
+    user_key = f"mfa:user:{payload['sub']}"
+    # A token is dead after MFA_LIMIT wrong codes (or once it was used).
+    if (await db.mfa_dead_tokens.find_one({"_id": payload["jti"]})
+            or await SEC.hit_count(jti_key, 600) >= MFA_LIMIT
+            or await SEC.hit_count(user_key, LOGIN_WINDOW) >= MFA_LIMIT * 2):
+        raise HTTPException(status_code=401, detail="MFA session expired. Please log in again.")
     user = await db.users.find_one({"_id": oid(payload["sub"])})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
-    code = data.code.strip()
-    verified = A.verify_totp(user["totp_secret"], code)
-    if not verified:
-        # Fall back to one-time backup codes
-        for i, bc in enumerate(user.get("backup_codes", [])):
-            if not bc.get("used") and A.verify_password(code, bc["hash"]):
-                await db.users.update_one(
-                    {"_id": user["_id"]},
-                    {"$set": {f"backup_codes.{i}.used": True, f"backup_codes.{i}.used_at": now_iso()}})
-                verified = True
-                break
-    if not verified:
+    if not await _check_second_factor(user, data.code):
+        await SEC.add_hit(user_key, LOGIN_WINDOW)
+        if await SEC.add_hit(jti_key, 600) >= MFA_LIMIT:
+            await db.mfa_dead_tokens.insert_one({"_id": payload["jti"], "at": now_iso()})
+            raise HTTPException(status_code=401, detail="Too many wrong codes. Please log in again.")
         raise HTTPException(status_code=401, detail="Invalid authentication code")
+    # One MFA token gives one session.
+    await db.mfa_dead_tokens.update_one({"_id": payload["jti"]}, {"$set": {"at": now_iso()}}, upsert=True)
+    await SEC.clear_hits(user_key)
     if payload.get("setup") and not user.get("mfa_enabled"):
         await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_enabled": True}})
         user["mfa_enabled"] = True
@@ -194,35 +274,34 @@ async def mfa_verify(data: MfaVerifyInput, response: Response):
 
 # ============ ACCOUNT: password, avatar, MFA management ============
 @api.put("/auth/password")
-async def change_password(data: PasswordChangeInput, user=Depends(A.get_current_user)):
+async def change_password(data: PasswordChangeInput, response: Response, user=Depends(A.get_current_user)):
     full = await db.users.find_one({"_id": oid(user["id"])})
     if not A.verify_password(data.current_password, full["password_hash"]):
         raise HTTPException(status_code=400, detail="Your current password is incorrect.")
     if data.current_password == data.new_password:
         raise HTTPException(status_code=400, detail="New password must be different from the current one.")
     await db.users.update_one({"_id": full["_id"]},
-                              {"$set": {"password_hash": A.hash_password(data.new_password)}})
-    return {"ok": True}
+                              {"$set": {"password_hash": A.hash_password(data.new_password)},
+                               "$inc": {"token_version": 1}})
+    # All sessions, this one included, are now revoked; sign in again.
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True, "signed_out": True}
 
 
 @api.post("/auth/avatar")
 async def upload_avatar(file: UploadFile = File(...), user=Depends(A.get_current_user)):
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload an image file.")
-    data = await file.read()
-    if len(data) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Image too large (max 5 MB).")
-    ext = (file.filename.rsplit(".", 1)[-1] if "." in (file.filename or "") else "png").lower()
+    data = await file.read(SEC.MAX_IMAGE_BYTES + 1)
+    ext, ctype = SEC.check_image(data, file.content_type)
     path = f"{storage.APP_NAME}/avatars/{user['id']}/{uuid.uuid4()}.{ext}"
     try:
-        result = storage.put_object(path, data, file.content_type or "image/png")
+        result = storage.put_object(path, data, ctype)
     except Exception as exc:
         logger.error(f"avatar upload failed: {exc}")
         raise HTTPException(status_code=502, detail="Upload failed. Please try again.")
     version = int(time.time())
     await db.users.update_one({"_id": oid(user["id"])},
                               {"$set": {"avatar_path": result["path"], "avatar_url": result["url"],
-                                        "avatar_type": file.content_type or "image/png",
+                                        "avatar_type": ctype,
                                         "avatar_version": version}})
     return {"ok": True, "avatar_version": version, "avatar_url": result["url"]}
 
@@ -240,8 +319,24 @@ async def get_avatar(user_id: str):
                         headers={"Cache-Control": "public, max-age=60"})
 
 
+async def _require_password_and_code(user_id: str, data: MfaSensitiveInput):
+    """Re-authenticate before the second factor is changed."""
+    full = await db.users.find_one({"_id": oid(user_id)})
+    if not full or not A.verify_password(data.password, full["password_hash"]):
+        raise HTTPException(status_code=400, detail="Your password is incorrect.")
+    key = f"mfa:sensitive:{user_id}"
+    if await SEC.hit_count(key, LOGIN_WINDOW) >= MFA_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in 15 minutes.")
+    if not await _check_second_factor(full, data.code):
+        await SEC.add_hit(key, LOGIN_WINDOW)
+        raise HTTPException(status_code=400, detail="Enter a valid code from your authenticator app or a backup code.")
+    await SEC.clear_hits(key)
+    return full
+
+
 @api.post("/auth/mfa/backup-codes")
-async def regenerate_backup_codes(user=Depends(A.get_current_user)):
+async def regenerate_backup_codes(data: MfaSensitiveInput, user=Depends(A.get_current_user)):
+    await _require_password_and_code(user["id"], data)
     codes = A.generate_backup_codes(10)
     await db.users.update_one({"_id": oid(user["id"])},
                               {"$set": {"backup_codes": A.hash_backup_codes(codes)}})
@@ -257,8 +352,8 @@ async def backup_codes_status(user=Depends(A.get_current_user)):
 
 
 @api.post("/auth/mfa/reset/start")
-async def mfa_reset_start(user=Depends(A.get_current_user)):
-    full = await db.users.find_one({"_id": oid(user["id"])})
+async def mfa_reset_start(data: MfaSensitiveInput, user=Depends(A.get_current_user)):
+    full = await _require_password_and_code(user["id"], data)
     secret = A.make_totp_secret()
     await db.users.update_one({"_id": full["_id"]}, {"$set": {"mfa_pending_secret": secret}})
     uri = A.totp_uri(secret, full["email"])
@@ -266,7 +361,7 @@ async def mfa_reset_start(user=Depends(A.get_current_user)):
 
 
 @api.post("/auth/mfa/reset/confirm")
-async def mfa_reset_confirm(data: MfaCodeInput, user=Depends(A.get_current_user)):
+async def mfa_reset_confirm(data: MfaCodeInput, response: Response, user=Depends(A.get_current_user)):
     full = await db.users.find_one({"_id": oid(user["id"])})
     pending = full.get("mfa_pending_secret")
     if not pending:
@@ -277,13 +372,18 @@ async def mfa_reset_confirm(data: MfaCodeInput, user=Depends(A.get_current_user)
     await db.users.update_one({"_id": full["_id"]}, {
         "$set": {"totp_secret": pending, "mfa_enabled": True,
                  "backup_codes": A.hash_backup_codes(codes)},
-        "$unset": {"mfa_pending_secret": ""}})
+        "$unset": {"mfa_pending_secret": "", "totp_last_step": ""},
+        "$inc": {"token_version": 1}})
+    # Other sessions are signed out; this browser gets a fresh session.
+    fresh = await db.users.find_one({"_id": full["_id"]})
+    await _issue_session(fresh, response)
     return {"ok": True, "codes": codes}
 
 
 @api.post("/auth/logout")
 async def logout(response: Response, user=Depends(A.get_current_user)):
-    response.delete_cookie("access_token", path="/")
+    await _revoke_sessions(user["id"])
+    response.delete_cookie(SESSION_COOKIE, path="/")
     return {"ok": True}
 
 
@@ -316,7 +416,8 @@ async def reset_password(data: ResetInput):
     if not rec or rec.get("used") or rec["expires_at"] < datetime.now(timezone.utc).isoformat():
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
     await db.users.update_one({"_id": oid(rec["user_id"])},
-                              {"$set": {"password_hash": A.hash_password(data.password)}})
+                              {"$set": {"password_hash": A.hash_password(data.password)},
+                               "$inc": {"token_version": 1}})
     await db.password_reset_tokens.update_one({"token": data.token}, {"$set": {"used": True}})
     return {"ok": True}
 
@@ -381,6 +482,17 @@ def _branding_out(company):
     }
 
 
+def _clean_website(value: str) -> str:
+    v = (value or "").strip()
+    if not v:
+        return ""
+    if "://" not in v:
+        v = "https://" + v
+    if not SEC.safe_http_url(v):
+        raise HTTPException(status_code=400, detail="Website must be an http(s) address.")
+    return v[:300]
+
+
 @api.get("/company/branding")
 async def get_branding(s=Depends(scope)):
     return _branding_out(s["company"])
@@ -396,7 +508,7 @@ async def update_branding(data: BrandingInput, s=Depends(scope)):
     if data.brand_accent is not None:
         upd["brand_accent"] = data.brand_accent
     if data.website is not None:
-        upd["website"] = data.website.strip()
+        upd["website"] = _clean_website(data.website)
     if upd:
         await db.companies.update_one({"_id": s["company"]["_id"]}, {"$set": upd})
     await db.users.update_one({"_id": oid(s["user"]["id"])}, {"$set": {"onboarded": True}})
@@ -406,37 +518,29 @@ async def update_branding(data: BrandingInput, s=Depends(scope)):
 
 @api.post("/company/logo")
 async def upload_company_logo(file: UploadFile = File(...), s=Depends(scope)):
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload an image file.")
-    data = await file.read()
-    if len(data) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Image too large (max 5 MB).")
-    ext = (file.filename.rsplit(".", 1)[-1] if "." in (file.filename or "") else "png").lower()
+    data = await file.read(SEC.MAX_IMAGE_BYTES + 1)
+    ext, ctype = SEC.check_image(data, file.content_type)
     path = f"{storage.APP_NAME}/logos/{s['company_id']}/{uuid.uuid4()}.{ext}"
     try:
-        result = storage.put_object(path, data, file.content_type or "image/png")
+        result = storage.put_object(path, data, ctype)
     except Exception as exc:
         logger.error(f"logo upload failed: {exc}")
         raise HTTPException(status_code=502, detail="Upload failed. Please try again.")
     version = int(time.time())
     await db.companies.update_one({"_id": s["company"]["_id"]},
                                   {"$set": {"logo_path": result["path"], "logo_url": result["url"],
-                                            "logo_type": file.content_type or "image/png",
+                                            "logo_type": ctype,
                                             "logo_version": version}})
     return {"ok": True, "logo_version": version, "logo_url": result["url"]}
 
 
 @api.post("/upload/image")
 async def upload_newsletter_image(file: UploadFile = File(...), s=Depends(scope)):
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload an image file.")
-    data = await file.read()
-    if len(data) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Image too large (max 5 MB).")
-    ext = (file.filename.rsplit(".", 1)[-1] if "." in (file.filename or "") else "png").lower()
+    data = await file.read(SEC.MAX_IMAGE_BYTES + 1)
+    ext, ctype = SEC.check_image(data, file.content_type)
     path = f"{storage.APP_NAME}/newsletter/{s['company_id']}/{uuid.uuid4()}.{ext}"
     try:
-        result = storage.put_object(path, data, file.content_type or "image/png")
+        result = storage.put_object(path, data, ctype)
     except Exception as exc:
         logger.error(f"newsletter image upload failed: {exc}")
         raise HTTPException(status_code=502, detail="Upload failed. Please try again.")
@@ -484,10 +588,13 @@ async def create_category(data: CategoryInput, s=Depends(scope)):
 
 @api.put("/categories/{category_id}")
 async def update_category(category_id: str, data: CategoryInput, s=Depends(scope)):
-    await db.categories.update_one({"_id": oid(category_id), "company_id": s["company_id"]},
-                                   {"$set": data.model_dump()})
-    c = await db.categories.find_one({"_id": oid(category_id)})
-    return _category_out(c)
+    if not ObjectId.is_valid(category_id):
+        raise HTTPException(status_code=404, detail="Category not found")
+    q = {"_id": oid(category_id), "company_id": s["company_id"]}
+    r = await db.categories.update_one(q, {"$set": data.model_dump()})
+    if r.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return _category_out(await db.categories.find_one(q))
 
 
 @api.delete("/categories/{category_id}")
@@ -554,7 +661,7 @@ async def get_subscribe_settings(s=Depends(scope)):
 async def update_subscribe_settings(data: SubscribeSettingsInput, s=Depends(scope)):
     upd = {}
     if data.website is not None:
-        upd["website"] = data.website.strip()
+        upd["website"] = _clean_website(data.website)
     if data.form_title is not None:
         upd["form_title"] = data.form_title
     if data.form_intro is not None:
@@ -579,6 +686,7 @@ async def update_subscribe_settings(data: SubscribeSettingsInput, s=Depends(scop
 
 @api.post("/subscribe/regenerate-key")
 async def regenerate_api_key(s=Depends(scope)):
+    require_owner(s)
     key = "clr_" + secrets.token_urlsafe(24)
     await db.companies.update_one({"_id": s["company"]["_id"]},
                                   {"$set": {"api_key": key}, "$unset": {"api_connected": "", "api_last_used": ""}})
@@ -613,8 +721,48 @@ async def public_form(api_key: str):
     }
 
 
+def _optin_token(company_id: str, contact_id: str) -> str:
+    return A.make_unsub_token(company_id, "optin." + contact_id)
+
+
+def _optin_email_html(company: dict, confirm_url: str) -> str:
+    name = html_lib.escape(company.get("name") or "our newsletter")
+    brand = company.get("brand_primary") or "#7380b6"
+    if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", brand):
+        brand = "#7380b6"
+    return (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 0;'
+        'font-family:Arial,Helvetica,sans-serif"><tr><td align="center">'
+        '<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:20px;max-width:520px">'
+        f'<tr><td style="padding:32px 40px 8px;font-size:22px;font-weight:700;color:#0f172a">Confirm your subscription</td></tr>'
+        f'<tr><td style="padding:8px 40px 20px;font-size:15px;color:#334155;line-height:1.6">Please confirm that you want to receive the newsletter of {name}. '
+        'If you did not sign up, you can ignore this email.</td></tr>'
+        f'<tr><td style="padding:0 40px 32px"><a href="{html_lib.escape(confirm_url)}" style="display:inline-block;padding:12px 24px;'
+        f'background:{brand};color:#ffffff;border-radius:9999px;text-decoration:none;font-weight:600">Confirm subscription</a></td></tr>'
+        '</table></td></tr></table>')
+
+
+async def _send_optin(company: dict, contact_id: str, email: str):
+    token = _optin_token(str(company["_id"]), contact_id)
+    confirm_url = f"{_public_base()}/api/public/confirm/{token}"
+    subject = f"Confirm your subscription to {company.get('name') or 'our newsletter'}"
+    html = _optin_email_html(company, confirm_url)
+    cfg = _company_smtp_cfg(company)
+    try:
+        if cfg:
+            SEC.check_smtp_target(cfg["host"], cfg["port"])
+            await email_util.send_newsletter_via_smtp(cfg=cfg, subject=subject, html=html, to_email=email, to_name="")
+        else:
+            await email_util.send_email(to=email, subject=subject, html=html)
+    except Exception as exc:
+        logger.error(f"opt-in email failed for company {company['_id']}: {exc}")
+
+
 @api.post("/public/subscribe/{api_key}")
-async def public_subscribe(api_key: str, data: PublicSubscribeInput):
+async def public_subscribe(api_key: str, data: PublicSubscribeInput, request: Request):
+    ip = SEC.client_ip(request)
+    await SEC.enforce_limit(f"sub:ip:{ip}", 10, 3600)
+    await SEC.enforce_limit(f"sub:key:{api_key[:64]}", 300, 3600)
     company = await db.companies.find_one({"api_key": api_key})
     if not company or company.get("subscribe_active") is False:
         raise HTTPException(status_code=404, detail="Form not found")
@@ -623,20 +771,56 @@ async def public_subscribe(api_key: str, data: PublicSubscribeInput):
     valid_cats = {str(c["_id"]) for c in await db.categories.find({"company_id": company_id}).to_list(500)}
     cats = [c for c in data.category_ids if c in valid_cats]
     existing = await db.contacts.find_one({"company_id": company_id, "email": email})
+    thankyou = company.get("form_thankyou") or "Thanks! Please check your inbox to confirm your subscription."
+    if existing and existing.get("status") not in ("unsubscribed", "pending"):
+        # Already subscribed: nothing changes and no new mail (no info leak either).
+        return {"ok": True, "thankyou": thankyou}
     if existing:
-        await db.contacts.update_one({"_id": existing["_id"]}, {
-            "$set": {"status": "subscribed", "first_name": data.first_name or existing.get("first_name", ""),
-                     "last_name": data.last_name or existing.get("last_name", ""),
-                     "city": data.city or existing.get("city", "")},
-            "$addToSet": {"categories": {"$each": cats}}})
+        # Unsubscribed or never confirmed: stays that way until the link is clicked.
+        await db.contacts.update_one({"_id": existing["_id"]}, {"$set": {
+            "pending_subscribe": {"first_name": data.first_name, "last_name": data.last_name,
+                                  "city": data.city, "categories": cats, "at": now_iso()}}})
+        contact_id = str(existing["_id"])
     else:
-        await db.contacts.insert_one({
+        res = await db.contacts.insert_one({
             "company_id": company_id, "email": email, "first_name": data.first_name,
             "last_name": data.last_name, "city": data.city, "company": "", "tags": [],
-            "categories": cats, "status": "subscribed", "source": "subscribe_form", "created_at": now_iso()})
+            "categories": cats, "status": "pending", "source": "subscribe_form", "created_at": now_iso()})
+        contact_id = str(res.inserted_id)
+    await _send_optin(company, contact_id, email)
     await db.companies.update_one({"_id": company["_id"]},
                                   {"$set": {"api_connected": True, "api_last_used": now_iso()}})
-    return {"ok": True, "thankyou": company.get("form_thankyou") or "Thanks for subscribing!"}
+    return {"ok": True, "thankyou": thankyou}
+
+
+@api.get("/public/confirm/{token}")
+async def public_confirm(token: str):
+    company_id, raw = A.verify_unsub_token(token)
+    if not company_id or not raw or not raw.startswith("optin."):
+        return FastResponse(content=_simple_page("This confirmation link is invalid."), media_type="text/html", status_code=400)
+    contact_id = raw[len("optin."):]
+    if not ObjectId.is_valid(contact_id):
+        return FastResponse(content=_simple_page("This confirmation link is invalid."), media_type="text/html", status_code=400)
+    contact = await db.contacts.find_one({"_id": oid(contact_id), "company_id": company_id})
+    if not contact:
+        return FastResponse(content=_simple_page("This confirmation link is invalid."), media_type="text/html", status_code=400)
+    upd = {"status": "subscribed", "confirmed_at": now_iso()}
+    ps = contact.get("pending_subscribe") or {}
+    for f in ("first_name", "last_name", "city"):
+        if ps.get(f):
+            upd[f] = ps[f]
+    op = {"$set": upd, "$unset": {"pending_subscribe": "", "unsubscribed": "", "unsubscribed_at": ""}}
+    if ps.get("categories"):
+        op["$addToSet"] = {"categories": {"$each": ps["categories"]}}
+    await db.contacts.update_one({"_id": contact["_id"]}, op)
+    return FastResponse(content=_simple_page("Thanks! Your subscription is confirmed."), media_type="text/html")
+
+
+def _simple_page(message: str) -> str:
+    return ('<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>'
+            '<title>Clara Campaigns</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#F5F6F8;">'
+            '<div style="max-width:460px;margin:12vh auto;background:#fff;border-radius:20px;padding:40px 32px;text-align:center;">'
+            f'<h1 style="font-size:20px;color:#0F172A;margin:0;">{html_lib.escape(message)}</h1></div></body></html>')
 
 
 PLAN_REQUEST_EMAIL = "clara.global@koodh.com"
@@ -874,11 +1058,13 @@ async def get_company_smtp(s=Depends(scope)):
 
 @api.put("/company/smtp")
 async def set_company_smtp(data: SmtpConfigInput, s=Depends(scope)):
+    require_owner(s)
     existing = (s["company"] or {}).get("smtp") or {}
     if (data.security or "").lower() not in ("starttls", "ssl", "tls", "none"):
         raise HTTPException(status_code=400, detail="Security must be starttls, ssl or none.")
+    host, port = SEC.check_smtp_target(data.host, data.port)
     update = {
-        "host": data.host.strip(), "port": int(data.port),
+        "host": host, "port": port,
         "security": data.security.lower(), "username": data.username.strip(),
         "from_email": str(data.from_email).strip(), "from_name": (data.from_name or "").strip(),
     }
@@ -898,6 +1084,7 @@ async def set_company_smtp(data: SmtpConfigInput, s=Depends(scope)):
 
 @api.delete("/company/smtp")
 async def clear_company_smtp(s=Depends(scope)):
+    require_owner(s)
     await db.companies.update_one({"_id": oid(s["company_id"])}, {"$unset": {"smtp": ""}})
     return {"ok": True}
 
@@ -911,13 +1098,16 @@ async def test_company_smtp(s=Depends(scope)):
     to = s["user"].get("email")
     if not to:
         raise HTTPException(status_code=400, detail="Your account has no email address to send the test to.")
+    SEC.check_smtp_target(cfg["host"], cfg["port"])
+    await SEC.enforce_limit(f"smtptest:{s['company_id']}", 10, 3600)
     html = email_util.smtp_test_email_html(company.get("name") or "your workspace")
     try:
         await email_util.send_newsletter_via_smtp(
             cfg=cfg, subject="Clara Campaigns · SMTP test email",
             html=html, to_email=to, to_name=s["user"].get("name"))
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"SMTP test failed: {str(exc)[:200]}")
+        logger.warning(f"SMTP test failed for company {s['company_id']}: {exc}")
+        raise HTTPException(status_code=400, detail="SMTP test failed. Check the host, port, security setting and login details.")
     return {"ok": True, "sent_to": to}
 
 
@@ -982,6 +1172,7 @@ async def delete_contact(contact_id: str, s=Depends(scope)):
 
 @api.delete("/contacts")
 async def delete_all_contacts(s=Depends(scope)):
+    require_owner(s)
     r = await db.contacts.delete_many({"company_id": s["company_id"]})
     return {"deleted": r.deleted_count}
 
@@ -1213,7 +1404,7 @@ def _apply_merge_tags(html: str, ct: dict) -> str:
 
 
 async def _start_send(campaign, company_id, contact_ids, user, category_ids=None):
-    q = {"company_id": company_id, "status": {"$ne": "unsubscribed"}}
+    q = {"company_id": company_id, "status": {"$nin": ["unsubscribed", "pending"]}}
     if contact_ids:
         q["_id"] = {"$in": [oid(c) for c in contact_ids]}
     elif category_ids:
@@ -1224,6 +1415,11 @@ async def _start_send(campaign, company_id, contact_ids, user, category_ids=None
     send_type = "contacts" if contact_ids else ("category" if category_ids else "all")
     company = await db.companies.find_one({"_id": oid(company_id)})
     smtp_cfg = _company_smtp_cfg(company)
+    if smtp_cfg:
+        try:
+            SEC.check_smtp_target(smtp_cfg["host"], smtp_cfg["port"])
+        except HTTPException:
+            return {"error": "The SMTP server in your settings is not allowed. Please update it."}
     real = bool(smtp_cfg)
     await db.deliveries.delete_many({"campaign_id": str(campaign["_id"])})
     await db.campaigns.update_one({"_id": campaign["_id"]}, {"$set": {
@@ -1372,13 +1568,32 @@ async def track_open(track_id: str):
                         headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"})
 
 
+def _fallback_redirect():
+    return RedirectResponse(os.environ.get("FRONTEND_URL") or _public_base() or "/")
+
+
+def _link_in_campaign(url: str, campaign_html: str) -> bool:
+    """Only links that are really in the campaign may be redirected to."""
+    if not url or not campaign_html or not SEC.safe_http_url(url):
+        return False
+    hrefs = {html_lib.unescape(h).strip() for h in re.findall(r'href=["\']([^"\']+)["\']', campaign_html, flags=re.I)}
+    return url in hrefs
+
+
 @api.get("/track/click/{track_id}")
 async def track_click(track_id: str, u: str = Query("")):
-    if await db.deliveries.find_one({"track_id": track_id}):
-        await db.deliveries.update_one({"track_id": track_id},
-            {"$set": {"clicked": True, "opened": True, "last_click": now_iso()},
-             "$inc": {"click_count": 1}, "$addToSet": {"clicked_links": u}})
-    return RedirectResponse(u or os.environ.get("FRONTEND_URL") or _public_base() or "/")
+    delivery = await db.deliveries.find_one({"track_id": track_id})
+    if not delivery:
+        return _fallback_redirect()
+    camp = None
+    if delivery.get("campaign_id") and ObjectId.is_valid(delivery["campaign_id"]):
+        camp = await db.campaigns.find_one({"_id": oid(delivery["campaign_id"])})
+    if not camp or not _link_in_campaign(u, camp.get("html", "")):
+        return _fallback_redirect()
+    await db.deliveries.update_one({"track_id": track_id},
+        {"$set": {"clicked": True, "opened": True, "last_click": now_iso()},
+         "$inc": {"click_count": 1}, "$addToSet": {"clicked_links": u}})
+    return RedirectResponse(u)
 
 
 async def _resolve_unsub(token: str):
@@ -1462,7 +1677,7 @@ def _unsub_done_page(msg: str) -> str:
 async def dashboard(s=Depends(scope)):
     cid = s["company_id"]
     total_campaigns = await db.campaigns.count_documents({"company_id": cid})
-    total_contacts = await db.contacts.count_documents({"company_id": cid, "status": {"$ne": "unsubscribed"}})
+    total_contacts = await db.contacts.count_documents({"company_id": cid, "status": {"$nin": ["unsubscribed", "pending"]}})
     total_unsubscribed = await db.contacts.count_documents({"company_id": cid, "status": "unsubscribed"})
     deliveries = await db.deliveries.find({"company_id": cid}).to_list(20000)
     sent = len([d for d in deliveries if d.get("status") == "sent"])
@@ -1680,43 +1895,35 @@ async def analytics(s=Depends(scope),
 
 app.include_router(api)
 
-_cors_origins = os.environ.get("CORS_ORIGINS", "*").strip()
-if _cors_origins == "*":
-    # Reflect any origin so credentialed (withCredentials) cross-origin requests
-    # work — a literal "*" is rejected by browsers when credentials are allowed.
-    app.add_middleware(
-        CORSMiddleware, allow_credentials=True, allow_origin_regex=".*",
-        allow_methods=["*"], allow_headers=["*"],
-    )
-else:
-    app.add_middleware(
-        CORSMiddleware, allow_credentials=True,
-        allow_origins=[o.strip() for o in _cors_origins.split(",") if o.strip()],
-        allow_methods=["*"], allow_headers=["*"],
-    )
+app.add_middleware(
+    CORSMiddleware, allow_credentials=True, allow_origins=_CORS_ORIGINS,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Company-Id"],
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("clara")
 
 
-async def _seed_admin(email_env, pw_env, default_email="", default_pw=""):
-    email = (os.environ.get(email_env) or default_email).lower().strip()
-    pw = os.environ.get(pw_env) or default_pw
+async def _seed_admin(email_env, pw_env):
+    """Create the admin account from environment variables, once.
+
+    Without both variables nothing happens. An existing account is never
+    changed: its password stays whatever the owner set it to."""
+    email = (os.environ.get(email_env) or "").lower().strip()
+    pw = os.environ.get(pw_env) or ""
     if not email or not pw:
         return
-    existing = await db.users.find_one({"email": email})
-    if not existing:
-        res = await db.users.insert_one({
-            "email": email, "name": email.split("@")[0].replace(".", " ").title(),
-            "password_hash": A.hash_password(pw), "totp_secret": A.make_totp_secret(),
-            "mfa_enabled": False, "role": "admin", "onboarded": True,
-            "license": {"plan": "enterprise", "active": True}, "created_at": now_iso(),
-        })
-        await db.companies.insert_one({"name": "Clara HQ", "owner_id": str(res.inserted_id), "created_at": now_iso()})
-    else:
-        await db.users.update_one({"email": email}, {"$set": {"role": "admin",
-            "password_hash": A.hash_password(pw), "onboarded": True,
-            "license": {"plan": "enterprise", "active": True}}})
+    if await db.users.find_one({"email": email}):
+        return
+    res = await db.users.insert_one({
+        "email": email, "name": email.split("@")[0].replace(".", " ").title(),
+        "password_hash": A.hash_password(pw), "totp_secret": A.make_totp_secret(),
+        "mfa_enabled": False, "role": "admin", "onboarded": True, "token_version": 0,
+        "license": {"plan": "enterprise", "active": True}, "created_at": now_iso(),
+    })
+    await db.companies.insert_one({"name": "Clara HQ", "owner_id": str(res.inserted_id), "created_at": now_iso()})
+    logger.info("Admin account created from environment variables")
 
 
 async def _scheduler_loop():
@@ -1748,7 +1955,6 @@ async def _scheduler_loop():
         await asyncio.sleep(30)
 
 
-@app.on_event("startup")
 async def startup():
     try:
         storage.init_storage()
@@ -1764,16 +1970,17 @@ async def startup():
         await db.companies.create_index("api_key", unique=True, sparse=True)
         await db.categories.create_index([("company_id", 1)])
         await db.password_reset_tokens.create_index("expires_at")
+        await db.contacts.create_index([("company_id", 1), ("status", 1)])
     except Exception as exc:
         logger.error(f"index init failed (continuing): {exc}")
     try:
-        await _seed_admin("ADMIN2_EMAIL", "ADMIN2_PASSWORD", "yannick.gijbels@koodh.com", "KYLovie13monx")
+        await _seed_admin("ADMIN2_EMAIL", "ADMIN2_PASSWORD")
     except Exception as exc:
         logger.error(f"admin seed failed (continuing): {exc}")
-    asyncio.create_task(_scheduler_loop())
+    if os.environ.get("DISABLE_SCHEDULER") != "1":
+        asyncio.create_task(_scheduler_loop())
     logger.info("Clara Campaigns backend started")
 
 
-@app.on_event("shutdown")
 async def shutdown():
     client.close()

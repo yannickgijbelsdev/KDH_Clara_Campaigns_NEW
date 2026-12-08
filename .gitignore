@@ -110,3 +110,8 @@ frontend/node_modules/.cache/default-development/10.pack
 frontend/node_modules/.cache/default-development/19.pack
 frontend/node_modules/.cache/default-development/3.pack
 frontend/node_modules/.cache/default-development/4.pack
+
+# Local agent notes, test output and platform metadata (may contain secrets)
+memory/
+test_reports/
+.emergent/

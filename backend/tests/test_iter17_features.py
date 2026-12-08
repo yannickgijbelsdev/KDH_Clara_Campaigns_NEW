@@ -1,6 +1,7 @@
 """Iter17: import 2-step overwrite/skip, timezone, campaign test-send."""
 import io
 import os
+ADMIN_TEST_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")  # never hardcode passwords
 import pyotp
 import pytest
 import requests
@@ -14,7 +15,7 @@ if not BASE:
                 BASE = line.split("=", 1)[1].strip().rstrip("/")
 
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
-ADMIN_PW = "KYLovie13monx"
+ADMIN_PW = ADMIN_TEST_PASSWORD
 TOTP_SECRET = "VLGJTATFHVFPTFV7Q4FQL3ATFOGVVB5Q"
 
 

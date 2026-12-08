@@ -7,6 +7,7 @@ import { companyLogoUrl } from "@/pages/Branding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
 import { toast } from "sonner";
+import { safeHtml } from "@/lib/safeHtml";
 import {
   Type, AlignLeft, Image as ImageIcon, MousePointer, Minus, Space, Images, Share2,
   Save, Send, Code2, Eye, Trash2, ArrowUp, ArrowDown, Loader2, X, Link2, Check, AlertTriangle, User, Upload,
@@ -214,7 +215,7 @@ export default function Builder() {
           <textarea data-testid="html-editor" value={rawHtml} onChange={(e) => setRawHtml(e.target.value)}
             className="font-mono text-xs bg-[#0B0D12] text-slate-100 rounded-xl p-4 min-h-[560px] outline-none resize-none" />
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <iframe title="preview" srcDoc={rawHtml} className="w-full h-[560px] border-0 bg-[#ffffff]" />
+            <iframe title="preview" srcDoc={rawHtml} sandbox="" className="w-full h-[560px] border-0 bg-[#ffffff]" />
           </div>
         </div>
       ) : (
@@ -249,7 +250,7 @@ export default function Builder() {
                     <div key={b.id} data-testid={`canvas-block-${b.type}`} onClick={() => setSelected(b.id)}
                       onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}
                       className={`relative group cursor-pointer transition-all ${selected === b.id ? "ring-2 ring-rose-500 ring-inset" : "hover:ring-1 hover:ring-slate-300 ring-inset"}`}>
-                      <div dangerouslySetInnerHTML={{ __html: `<table style="width:100%;border-collapse:collapse">${renderBlock(b)}</table>` }} />
+                      <div dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b)}</table>`) }} />
                       {b.type === "logo" && b.props.link && (
                         <div data-testid="logo-redirect-note"
                           className="absolute bottom-1 left-1 flex items-center gap-1 max-w-[90%] bg-slate-900/85 text-white text-[10px] font-medium px-2 py-1 rounded-full backdrop-blur">
@@ -271,7 +272,7 @@ export default function Builder() {
               {blocks.length > 0 && (
                 <div className="max-w-[600px] mx-auto mt-4" data-testid="footer-preview"
                   onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}>
-                  <div className="light-scope" dangerouslySetInnerHTML={{ __html: footerPreview }} />
+                  <div className="light-scope" dangerouslySetInnerHTML={{ __html: safeHtml(footerPreview) }} />
                   <div className="text-center text-[10px] text-slate-400 mt-1.5">
                     Footer — automatically added to every email you send
                   </div>
@@ -514,7 +515,7 @@ function PreviewModal({ html, footer, onClose }) {
           <h3 className="font-display font-semibold">Preview</h3>
           <button data-testid="close-preview" onClick={onClose} className="p-1 hover:bg-slate-100 rounded"><X className="h-5 w-5" /></button>
         </div>
-        <iframe title="full-preview" srcDoc={doc} className="flex-1 w-full border-0 bg-[#ffffff]" />
+        <iframe title="full-preview" srcDoc={doc} sandbox="" className="flex-1 w-full border-0 bg-[#ffffff]" />
       </div>
     </div>
   );

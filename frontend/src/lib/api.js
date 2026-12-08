@@ -15,8 +15,7 @@ function _start() { _pending += 1; _emitLoading(); }
 function _stop() { _pending = Math.max(0, _pending - 1); _emitLoading(); }
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("clara_token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  // The session lives only in an httpOnly cookie (withCredentials above).
   const company = localStorage.getItem("clara_company");
   if (company) config.headers["X-Company-Id"] = company;
   _start();
@@ -31,7 +30,6 @@ api.interceptors.response.use(
     const url = error.config?.url || "";
     const isAuthCall = url.includes("/auth/");
     if (status === 401 && !isAuthCall) {
-      localStorage.removeItem("clara_token");
       localStorage.removeItem("clara_company");
       if (typeof window !== "undefined" && window.location.pathname !== "/login") {
         window.location.assign("/login");

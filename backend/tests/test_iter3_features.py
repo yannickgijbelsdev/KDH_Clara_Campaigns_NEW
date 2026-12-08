@@ -10,6 +10,7 @@ Iteration 3 backend tests:
 """
 import io
 import os
+ADMIN_TEST_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")  # never hardcode passwords
 import time
 import uuid
 import pytest
@@ -51,7 +52,7 @@ def _register_login():
 
 def _login_admin():
     email = "yannick.gijbels@koodh.com"
-    pwd = "Koodh2026!"
+    pwd = ADMIN_TEST_PASSWORD
     r = requests.post(f"{API}/auth/login", json={"email": email, "password": pwd})
     body = r.json()
     doc = mongo.users.find_one({"email": email})
