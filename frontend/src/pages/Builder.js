@@ -321,7 +321,7 @@ function TagInserter({ onInsert }) {
         {MERGE_TAGS.map((t) => (
           <button key={t.key} type="button" data-testid={`insert-tag-${t.key}`}
             onClick={() => onInsert(build(t.key))}
-            className="text-[11px] px-2 py-1 rounded-full bg-[#7380b6]/10 text-[#AAB4E0] hover:bg-[#7380b6]/20 font-medium clara-trans">
+            className="text-[11px] px-2 py-1 rounded-full bg-[#7380b6]/10 text-[var(--clara-link)] hover:bg-[#7380b6]/20 font-medium clara-trans">
             + {t.label}
           </button>
         ))}
@@ -392,7 +392,7 @@ function ImageUploader({ testid, onUploaded }) {
     <div className="mb-3">
       <input ref={ref} type="file" accept="image/*" className="hidden" onChange={onFile} data-testid={`${testid}-file`} />
       <button type="button" onClick={() => ref.current?.click()} disabled={busy} data-testid={testid}
-        className="w-full inline-flex items-center justify-center gap-2 text-sm border border-slate-200 hover:border-[#7380b6] hover:text-[#AAB4E0] text-slate-600 rounded-lg px-3 py-2 transition-colors disabled:opacity-60">
+        className="w-full inline-flex items-center justify-center gap-2 text-sm border border-slate-200 hover:border-[#7380b6] hover:text-[var(--clara-link)] text-slate-600 rounded-lg px-3 py-2 transition-colors disabled:opacity-60">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {busy ? "Uploading…" : "Upload image"}
       </button>
@@ -723,7 +723,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
         </div>
         <div className="px-5 py-4 border-t border-slate-200 flex items-center gap-2">
           <button data-testid="send-test-btn" onClick={sendTest} disabled={testing || !campaignId}
-            className="px-4 py-2 text-sm border border-[#7380b6] text-[#AAB4E0] hover:bg-[#7380b6]/5 rounded-full flex items-center gap-2 disabled:opacity-50">
+            className="px-4 py-2 text-sm border border-[#7380b6] text-[var(--clara-link)] hover:bg-[#7380b6]/5 rounded-full flex items-center gap-2 disabled:opacity-50">
             {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             Send test to myself
           </button>

@@ -8,10 +8,11 @@ import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { startTour } from "@/lib/useTour";
+import { useTheme } from "@/lib/theme";
 import { toast } from "sonner";
 import {
   LogOut, AlertCircle, ChevronDown, Plus, Check, X, Crown, Lock, Search, ShieldCheck, HelpCircle, ExternalLink,
-  LayoutDashboard, Send, BarChart3, Users, Palette, Code2, Mail, Building2,
+  LayoutDashboard, Send, BarChart3, Users, Palette, Code2, Mail, Building2, Sun, Moon, SunMoon,
 } from "lucide-react";
 
 export const avatarUrl = (u) =>
@@ -37,7 +38,7 @@ const NAV_GROUPS = [
 ];
 const ADMIN_GROUP = [{ to: "/admin", label: "Administration", icon: Building2 }];
 
-const SURFACE = "bg-[#161A22] shadow-[0_1px_2px_rgba(0,0,0,.2),0_16px_40px_rgba(0,0,0,.35)]";
+const SURFACE = "clara-topbtn";
 
 function useIsActive() {
   const location = useLocation();
@@ -58,25 +59,25 @@ function Rail({ groups, setupOk }) {
   const isActive = useIsActive();
   return (
     <nav aria-label="Clara Campaigns" data-testid="floating-rail"
-      className={`hidden lg:flex fixed left-6 top-1/2 -translate-y-1/2 z-40 w-16 flex-col items-center gap-0.5 px-2.5 py-3 rounded-[32px] clara-rail-in ${SURFACE.replace("0_16px_40px_rgba(0,0,0,.35)", "0_18px_48px_rgba(0,0,0,.5)")}`}>
+      className="hidden lg:flex fixed left-6 top-1/2 -translate-y-1/2 z-40 w-16 flex-col items-center gap-0.5 px-2.5 py-3 rounded-[32px] clara-rail clara-rail-in">
       <WorkspaceSwitcher />
       {groups.map((group, gi) => (
         <div key={gi} className="contents">
-          {gi > 0 && <span className="my-[5px] h-px w-5 bg-[#2A3140]" />}
+          {gi > 0 && <span className="my-1.5 h-px w-5 clara-rail-divider" />}
           {group.map((item) => {
             const active = isActive(item.to);
             const Icon = item.icon;
             return (
               <NavLink key={item.to} to={item.to} aria-label={item.label} data-testid={`nav-${item.to.slice(1)}`}
-                className={`clara-rail-item relative flex h-[42px] w-[42px] items-center justify-center rounded-full ${active ? "text-[#0B0D12]" : "text-[#8B95A7] hover:bg-[#1F2430] hover:text-[#E8ECF4]"}`}>
+                className={`clara-rail-item relative flex h-[42px] w-[42px] items-center justify-center rounded-full ${active ? "is-active" : ""}`}>
                 {active && (
-                  <motion.span layoutId="rail-pill" className="absolute inset-0 rounded-full bg-[#F1F4F9] shadow-[0_10px_15px_-3px_rgba(0,0,0,.5),0_4px_6px_-4px_rgba(0,0,0,.5)]"
+                  <motion.span layoutId="rail-pill" className="absolute inset-0 rounded-full clara-rail-pill"
                     transition={{ type: "spring", stiffness: 420, damping: 34 }} />
                 )}
-                <Icon className="relative h-[19px] w-[19px]" strokeWidth={1.7} />
+                <Icon className="relative h-[19px] w-[19px]" strokeWidth={1.8} />
                 {setupOk[item.to] && (
                   <span data-testid={`nav-check-${item.to.slice(1)}`}
-                    className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#5F6CA6] text-white ring-2 ring-[#161A22]">
+                    className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7380b6] text-white ring-2 clara-rail-badge">
                     <Check className="h-2.5 w-2.5" strokeWidth={3} />
                   </span>
                 )}
@@ -94,15 +95,15 @@ function Rail({ groups, setupOk }) {
 function MobileNav({ items, setupOk }) {
   const isActive = useIsActive();
   return (
-    <nav className={`lg:hidden flex items-center gap-0.5 p-1.5 rounded-[26px] overflow-x-auto nav-scroll ${SURFACE}`}>
+    <nav className="lg:hidden flex items-center gap-0.5 p-1.5 rounded-[26px] overflow-x-auto nav-scroll clara-rail">
       {items.map(({ to, label, icon: Icon }) => {
         const active = isActive(to);
         return (
           <NavLink key={to} to={to}
-            className={`relative flex shrink-0 items-center gap-1.5 h-9 px-3.5 rounded-[18px] text-sm font-medium whitespace-nowrap ${active ? "bg-[#F1F4F9] text-[#0B0D12]" : "text-[#A3ADBF] hover:text-[#E8ECF4]"}`}>
+            className={`relative flex shrink-0 items-center gap-1.5 h-9 px-3.5 rounded-[18px] text-sm font-medium whitespace-nowrap ${active ? "clara-rail-pill text-[var(--clara-ink)]" : "text-[var(--clara-soft-text)] hover:text-[var(--clara-text)]"}`}>
             <Icon className="h-4 w-4" strokeWidth={1.8} />
             {label}
-            {setupOk[to] && <Check className={`h-3.5 w-3.5 ${active ? "text-[#5F6CA6]" : "text-[#7380B6]"}`} strokeWidth={2.5} />}
+            {setupOk[to] && <Check className="h-3.5 w-3.5 text-[#7380B6]" strokeWidth={2.5} />}
           </NavLink>
         );
       })}
@@ -153,43 +154,43 @@ function WorkspaceSwitcher() {
         stepMs={500} onComplete={() => window.location.reload()} />
       <button data-testid="workspace-switcher" onClick={() => setOpen(!open)} aria-expanded={open}
         aria-label={`Switch workspace: ${current?.name || "Workspace"}`} title="Switch workspace"
-        className="relative flex h-[46px] w-[46px] items-center justify-center rounded-[15px] bg-[#1F2430]">
+        className="relative flex h-[46px] w-[46px] items-center justify-center rounded-[15px] clara-logo-tile">
         <ClaraMark size={21} />
-        <span aria-hidden="true" className="absolute -right-[3px] -bottom-[3px] flex h-4 w-4 items-center justify-center rounded-full bg-[#1F2430] text-[#A3ADBF] border-2 border-[#F1F4F9]">
+        <span aria-hidden="true" className="absolute -right-[3px] -bottom-[3px] flex h-4 w-4 items-center justify-center rounded-full border-2 clara-switch-dot">
           <ChevronDown className="h-[9px] w-[9px]" strokeWidth={3} />
         </span>
       </button>
       {open && (
         <div role="menu" aria-label="Switch workspace"
-          className={`absolute left-[66px] top-0 w-[290px] max-h-[560px] overflow-y-auto p-2.5 rounded-[24px] flex flex-col gap-0.5 clara-pop z-50 bg-[#161A22] shadow-[0_1px_2px_rgba(0,0,0,.25),0_24px_60px_rgba(0,0,0,.55)]`}>
-          <span className="px-3 pt-1.5 pb-2 text-[11px] font-semibold uppercase tracking-[.08em] text-[#8B95A7]">Workspaces</span>
+          className="absolute left-[66px] top-0 w-[290px] max-h-[560px] overflow-y-auto p-2.5 rounded-[24px] flex flex-col gap-0.5 clara-pop z-50 clara-pop-surface">
+          <span className="px-3 pt-1.5 pb-2 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--clara-muted)]">Workspaces</span>
           {companies.map((c) => (
             <button key={c.id} role="menuitem" data-testid={`workspace-${c.id}`} onClick={() => switchTo(c.id)}
-              className={`flex items-center gap-3 px-2.5 py-[7px] rounded-2xl text-left text-[#E8ECF4] hover:bg-[#1F2430] ${c.id === activeCompany ? "bg-[#1F2430]" : ""}`}>
-              <span className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[11px] bg-[#1F2430] text-[#A3ADBF] text-xs font-bold">
+              className={`clara-menu-item flex items-center gap-3 px-2.5 py-[7px] rounded-2xl text-left ${c.id === activeCompany ? "bg-[var(--clara-raised)]" : ""}`}>
+              <span className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[11px] bg-[var(--clara-raised)] text-[var(--clara-soft-text)] text-xs font-bold">
                 {initials(c.name)}
               </span>
               <span className="flex-1 min-w-0 flex flex-col leading-tight">
                 <span className="text-sm font-semibold truncate">{c.name}</span>
-                <span className="text-xs text-[#8B95A7] truncate">{c.campaigns} campaigns · {c.contacts} contacts</span>
+                <span className="text-xs text-[var(--clara-muted)] truncate">{c.campaigns} campaigns · {c.contacts} contacts</span>
               </span>
-              {c.id === activeCompany && <Check className="h-4 w-4 text-[#AAB4E0]" />}
+              {c.id === activeCompany && <Check className="h-4 w-4 text-[var(--clara-link)]" />}
             </button>
           ))}
-          <div className="mt-1 pt-1.5 border-t border-[#232937]">
+          <div className="mt-1 pt-1.5 border-t border-[var(--clara-line)]">
             {adding ? (
               <div className="flex items-center gap-2 p-1">
                 <input autoFocus data-testid="new-company-input" value={name} onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && addCompany()}
-                  placeholder="Company name" className="flex-1 min-w-0 h-10 text-sm border border-[#2A3140] rounded-[20px] px-3.5" />
+                  placeholder="Company name" className="flex-1 min-w-0 h-10 text-sm border border-[var(--clara-line-strong)] rounded-[20px] px-3.5" />
                 <button data-testid="confirm-add-company" onClick={addCompany} aria-label="Add"
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-[#5F6CA6] text-white"><Check className="h-4 w-4" /></button>
                 <button onClick={() => setAdding(false)} aria-label="Cancel"
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#8B95A7] hover:bg-[#1F2430]"><X className="h-4 w-4" /></button>
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--clara-muted)] hover:bg-[var(--clara-raised)]"><X className="h-4 w-4" /></button>
               </div>
             ) : (
               <button data-testid="add-company-btn" onClick={() => setAdding(true)}
-                className="w-full flex items-center justify-center gap-2 h-11 rounded-2xl border-[1.5px] border-dashed border-[#3A4252] text-[#A3ADBF] text-sm font-medium hover:text-[#E8ECF4] hover:border-[#7380B6]">
+                className="w-full flex items-center justify-center gap-2 h-11 rounded-2xl border-[1.5px] border-dashed border-[var(--clara-line-strong)] text-[var(--clara-soft-text)] text-sm font-medium hover:text-[var(--clara-text)] hover:border-[#7380B6]">
                 <Plus className="h-4 w-4" /> Add company
               </button>
             )}
@@ -221,17 +222,17 @@ function Dock() {
   const plan = user?.license?.plan || "free";
 
   const Item = ({ icon: Icon, children, onClick, danger, testid, href }) => {
-    const cls = `w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-sm ${danger ? "text-[#FDA4AF] hover:bg-[#2A1D24]" : "text-[#E8ECF4] hover:bg-[#1F2430]"}`;
+    const cls = `clara-menu-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-left text-sm ${danger ? "is-danger" : ""}`;
     if (href) {
       return (
         <a href={href} target="_blank" rel="noopener noreferrer" data-testid={testid} onClick={() => setOpen(false)} className={cls}>
-          <Icon className="h-4 w-4 text-[#8B95A7]" /><span className="flex-1">{children}</span><ExternalLink className="h-3.5 w-3.5 text-[#8B95A7]" />
+          <Icon className="h-4 w-4 text-[var(--clara-muted)]" /><span className="flex-1">{children}</span><ExternalLink className="h-3.5 w-3.5 text-[var(--clara-muted)]" />
         </a>
       );
     }
     return (
       <button data-testid={testid} onClick={() => { setOpen(false); onClick(); }} className={cls}>
-        <Icon className={`h-4 w-4 ${danger ? "" : "text-[#8B95A7]"}`} />{children}
+        <Icon className={`h-4 w-4 ${danger ? "" : "text-[var(--clara-muted)]"}`} />{children}
       </button>
     );
   };
@@ -240,33 +241,34 @@ function Dock() {
     <div className="fixed right-6 bottom-6 z-[60] flex flex-col items-center gap-3 clara-dock-in" data-testid="profile-dock" ref={ref}>
       <div className="relative">
         <button data-testid="user-menu-btn" onClick={() => setOpen(!open)} aria-label={`Profile: ${user?.name || ""}`}
-          className="relative flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#161A22] bg-[#F1F4F9] text-[#0B0D12] shadow-[0_18px_40px_rgba(0,0,0,.55)] hover:scale-105">
+          className="relative flex h-14 w-14 items-center justify-center rounded-full border-4 clara-dock-avatar hover:scale-105">
           <Avatar user={user} size={48} />
-          <span className="absolute -right-[3px] -bottom-[3px] h-3 w-3 rounded-full bg-[#10B981] border-[3px] border-[#161A22]" />
+          <span className="absolute right-[-3px] bottom-[-3px] h-3.5 w-3.5 rounded-full bg-emerald-500 ring-[3px] ring-[var(--clara-surface)]" />
         </button>
         <AnimatePresence>
           {open && (
             <motion.div initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-              className="absolute right-0 bottom-[68px] w-64 origin-bottom-right p-2 rounded-[24px] bg-[#161A22] shadow-[0_1px_2px_rgba(0,0,0,.25),0_24px_60px_rgba(0,0,0,.55)] z-50">
+              className="absolute right-0 bottom-[68px] w-64 origin-bottom-right p-2 rounded-[24px] clara-pop-surface z-50">
               <div className="flex items-center gap-3 px-2.5 py-2.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#F1F4F9] text-[#0B0D12]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full clara-dock-avatar">
                   <Avatar user={user} size={40} />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#E8ECF4] truncate">{user?.name}</div>
-                  <div className="text-xs text-[#8B95A7] truncate">{user?.email}</div>
+                  <div className="text-sm font-semibold text-[var(--clara-text)] truncate">{user?.name}</div>
+                  <div className="text-xs text-[var(--clara-muted)] truncate">{user?.email}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2 px-2.5 pb-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#7380B6]/20 text-[#B4BDE6] text-xs font-semibold capitalize">{plan} plan</span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#6EE7B7] text-xs font-semibold"><Lock className="h-3 w-3" /> 2FA</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#7380B6]/15 text-[var(--clara-link)] text-xs font-semibold capitalize">{plan} plan</span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold"><Lock className="h-3 w-3" /> 2FA</span>
               </div>
-              <div className="border-t border-[#232937] my-1" />
+              <ThemeSwitch />
+              <div className="border-t border-[var(--clara-line)] my-1" />
               <Item icon={ShieldCheck} testid="menu-account" onClick={() => navigate("/settings")}>Account &amp; Security</Item>
               <Item icon={Crown} testid="menu-plans" onClick={() => navigate("/plans")}>Plans &amp; billing</Item>
               <Item icon={ExternalLink} testid="brand-menu-koodh-clara" href="https://clr.koodh.com">Koodh Clara</Item>
-              <div className="border-t border-[#232937] my-1" />
+              <div className="border-t border-[var(--clara-line)] my-1" />
               <Item icon={LogOut} testid="logout-btn" danger onClick={logout}>Sign out</Item>
             </motion.div>
           )}
@@ -276,19 +278,42 @@ function Dock() {
   );
 }
 
+/* Light / automatic / dark, the same choice as in Clara. Automatic follows sunrise and sunset. */
+function ThemeSwitch() {
+  const [, , mode, setMode] = useTheme();
+  const opts = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "auto", label: "Auto", icon: SunMoon },
+    { id: "dark", label: "Dark", icon: Moon },
+  ];
+  return (
+    <div className="px-1.5 pb-1.5" data-testid="theme-switch">
+      <div className="clara-seg grid grid-cols-3 gap-0.5 p-0.5 rounded-full" role="radiogroup" aria-label="Theme">
+        {opts.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" role="radio" aria-checked={mode === id} data-testid={`theme-${id}`}
+            onClick={() => setMode(id)}
+            className={`flex items-center justify-center gap-1.5 h-8 rounded-full text-xs font-medium ${mode === id ? "is-on" : ""}`}>
+            <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />{label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Banner ---------- */
 
 function SetupBanner({ testid, title, children, onClick }) {
   return (
-    <div data-testid={testid} className={`flex items-center gap-4 rounded-[28px] px-5 py-4 ${SURFACE}`}>
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#FBBF24] shrink-0">
+    <div data-testid={testid} className="flex items-center gap-4 rounded-[22px] px-5 py-4 clara-notice">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full clara-notice-icon shrink-0">
         <AlertCircle className="h-[18px] w-[18px]" />
       </span>
-      <div className="text-sm text-[#A3ADBF] flex-1 leading-snug">
-        <b className="text-[#E8ECF4] font-semibold">{title}</b> {children}
+      <div className="text-sm text-[var(--clara-soft-text)] flex-1 leading-snug">
+        <b className="text-[var(--clara-text)] font-semibold">{title}</b> {children}
       </div>
       <button onClick={onClick}
-        className="shrink-0 h-10 px-4 rounded-full border border-[#2A3140] text-sm font-medium text-[#E8ECF4] hover:bg-[#1F2430]">
+        className="shrink-0 h-10 px-4 rounded-full border border-[var(--clara-line-strong)] text-sm font-medium text-[var(--clara-text)] hover:bg-[var(--clara-raised)]">
         Set up
       </button>
     </div>
@@ -349,9 +374,11 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
 
   const groups = user?.role === "admin" ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS;
   const flat = groups.flat();
+  const pageLabel = flat.find((i) => location.pathname === i.to || location.pathname.startsWith(i.to + "/"))?.label
+    || (location.pathname.startsWith("/settings") ? "Account & Security" : location.pathname.startsWith("/plans") ? "Plans & billing" : "");
 
   return (
-    <div className="min-h-screen bg-[#0B0D12] text-[#E8ECF4]">
+    <div className="min-h-screen clara-canvas-bg text-[var(--clara-text)]">
       {user && user.role !== "admin" && user.onboarded !== true && <Onboarding />}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <Rail groups={groups} setupOk={setupOk} />
@@ -359,15 +386,21 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
       <div className="px-4 sm:px-6 lg:pl-[136px] lg:pr-10 pt-7 pb-32">
         <div className="mx-auto max-w-[1180px] flex flex-col gap-7">
           {/* Top bar */}
-          <header className="flex items-center gap-4">
+          <header className="clara-topbar flex items-center gap-4">
             <button onClick={() => navigate("/dashboard")} data-testid="brand-logo" aria-label="Clara Campaigns home"
               className="flex items-center h-12 px-1.5 min-w-0">
               <Wordmark product="Campaigns" size={20} />
             </button>
+            {pageLabel && (
+              <span className="hidden md:inline-flex items-center gap-3 min-w-0 text-[15px] font-medium text-[var(--clara-muted)]" data-testid="topbar-page-label">
+                <span className="h-5 w-px bg-[var(--clara-line-strong)]" />
+                <span className="truncate">{pageLabel}</span>
+              </span>
+            )}
             <div className="flex-1" />
             <button onClick={() => navigate("/plans")} data-testid="plan-chip" title={`${user?.license?.plan || "free"} plan · manage`}
-              className={`hidden sm:flex items-center gap-2 h-12 pl-3 pr-4 rounded-3xl text-sm font-medium text-[#E8ECF4] capitalize ${SURFACE}`}>
-              <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#FBBF24]">
+              className={`hidden sm:flex items-center gap-2 h-12 pl-3 pr-4 rounded-3xl text-sm font-medium text-[var(--clara-text)] capitalize ${SURFACE}`}>
+              <span className="relative flex h-7 w-7 items-center justify-center rounded-full clara-notice-icon">
                 <span className="absolute -inset-0.5 rounded-full plan-pulse-ring ring-2 ring-[#F59E0B]/50" />
                 <Crown className="h-3.5 w-3.5" />
               </span>
@@ -375,11 +408,11 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
             </button>
             <button data-testid="help-tour-btn" onClick={() => { if (!startTour(location.pathname)) toast.info("No tour for this page yet."); }}
               title="Help & tour" aria-label="Help & tour"
-              className={`flex h-12 w-12 items-center justify-center rounded-3xl text-[#A3ADBF] hover:text-[#E8ECF4] ${SURFACE}`}>
+              className={`flex h-12 w-12 items-center justify-center rounded-3xl ${SURFACE}`}>
               <HelpCircle className="h-[18px] w-[18px]" strokeWidth={1.7} />
             </button>
             <button data-testid="global-search-btn" onClick={() => setSearchOpen(true)} title="Search (⌘K)" aria-label="Search"
-              className={`flex h-12 w-12 items-center justify-center rounded-3xl text-[#A3ADBF] hover:text-[#E8ECF4] ${SURFACE}`}>
+              className={`flex h-12 w-12 items-center justify-center rounded-3xl ${SURFACE}`}>
               <Search className="h-[17px] w-[17px]" strokeWidth={1.7} />
             </button>
           </header>
@@ -400,9 +433,9 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
             {(title || subtitle || actions) && (
               <div className="flex items-end justify-between gap-4 flex-wrap px-1.5 pt-5">
                 <div className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-[13px] font-semibold uppercase tracking-[.08em] text-[#8B95A7]">{eyebrow || current?.name || "Clara Campaigns"}</span>
-                  {title && <h1 className="m-0 text-[34px] sm:text-[40px] leading-[1.05] font-bold tracking-[-0.03em] text-[#E8ECF4]">{title}</h1>}
-                  {subtitle && <p className="text-sm text-[#8B95A7]">{subtitle}</p>}
+                  <span className="text-[13px] font-semibold uppercase tracking-[.08em] text-[var(--clara-muted)]">{eyebrow || current?.name || "Clara Campaigns"}</span>
+                  {title && <h1 className="m-0 text-[34px] sm:text-[40px] leading-[1.05] font-bold tracking-[-0.03em] text-[var(--clara-text)]">{title}</h1>}
+                  {subtitle && <p className="text-sm text-[var(--clara-muted)]">{subtitle}</p>}
                 </div>
                 {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
               </div>

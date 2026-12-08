@@ -69,7 +69,7 @@ function MiniUser({ user }) {
         <img src={av} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }}
           className="h-5 w-5 rounded-full object-cover ring-1 ring-slate-200" />
       ) : (
-        <span className="h-5 w-5 rounded-full bg-[#7380b6]/15 text-[#AAB4E0] text-[10px] font-semibold flex items-center justify-center">
+        <span className="h-5 w-5 rounded-full bg-[#7380b6]/15 text-[var(--clara-link)] text-[10px] font-semibold flex items-center justify-center">
           {(user?.name || "?").slice(0, 1).toUpperCase()}
         </span>
       )}

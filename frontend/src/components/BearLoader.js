@@ -44,7 +44,7 @@ export function BearLoader({ open = true, label = "Loading…" }) {
               ))}
             </div>
             <p className="mt-4 font-display text-lg font-bold text-slate-900">{label}</p>
-            <div className="mt-4 rounded-2xl bg-[#11141B] px-5 py-4 min-h-[72px] flex items-center justify-center">
+            <div className="mt-4 rounded-2xl bg-[var(--clara-well)] px-5 py-4 min-h-[72px] flex items-center justify-center">
               <AnimatePresence mode="wait">
                 <motion.p
                   key={tip}
@@ -55,7 +55,7 @@ export function BearLoader({ open = true, label = "Loading…" }) {
                   className="text-sm text-slate-600 leading-relaxed"
                   data-testid="bear-loader-tip"
                 >
-                  <span className="font-semibold text-[#AAB4E0]">Tip · </span>
+                  <span className="font-semibold text-[var(--clara-link)]">Tip · </span>
                   {tip}
                 </motion.p>
               </AnimatePresence>

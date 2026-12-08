@@ -69,7 +69,7 @@ export function ProgressOverlay({ open, title, subtitle, steps, onComplete, step
                 );
               })}
             </div>
-            <div className="mt-7 rounded-2xl bg-[#11141B] px-5 py-4 min-h-[68px] flex items-center justify-center">
+            <div className="mt-7 rounded-2xl bg-[var(--clara-well)] px-5 py-4 min-h-[68px] flex items-center justify-center">
               <AnimatePresence mode="wait">
                 <motion.p
                   key={tip}
@@ -80,7 +80,7 @@ export function ProgressOverlay({ open, title, subtitle, steps, onComplete, step
                   className="text-sm text-slate-600 leading-relaxed text-center"
                   data-testid="progress-overlay-tip"
                 >
-                  <span className="font-semibold text-[#AAB4E0]">Tip · </span>
+                  <span className="font-semibold text-[var(--clara-link)]">Tip · </span>
                   {tip}
                 </motion.p>
               </AnimatePresence>

@@ -80,7 +80,7 @@ function PasswordCard() {
 
   const submit = async () => {
     if (f.new_password !== f.confirm) return toast.error("New passwords don't match");
-    if (f.new_password.length < 6) return toast.error("Password must be at least 6 characters");
+    if (f.new_password.length < 10) return toast.error("Password must be at least 10 characters");
     setBusy(true);
     try {
       await api.put("/auth/password", { current_password: f.current_password, new_password: f.new_password });

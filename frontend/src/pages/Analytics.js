@@ -84,7 +84,7 @@ export default function Analytics() {
             <BarChart data={chart}>
               <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#A3ADBF" }} axisLine={false} tickLine={false} />
               <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#A3ADBF" }} axisLine={false} tickLine={false} />
-              <Tooltip cursor={{ fill: "#1F2430" }} />
+              <Tooltip cursor={{ fill: "rgba(127,137,160,.12)" }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]}>
                 {chart.map((e, i) => <Cell key={i} fill={e.color} />)}
               </Bar>

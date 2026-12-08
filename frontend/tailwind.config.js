@@ -63,7 +63,7 @@ module.exports = {
       textColor: palette.textColor,
       backgroundColor: palette.backgroundColor,
       fontFamily: {
-        sans: ['Outfit', 'system-ui', 'sans-serif'],
+        sans: ['Geist', 'Outfit', 'system-ui', 'sans-serif'],
         display: ['Outfit', 'system-ui', 'sans-serif'],
       },
       keyframes: {
@@ -92,9 +92,10 @@ module.exports = {
   },
   plugins: [
     require("tailwindcss-animate"),
-    // Clara colour variables: dark on :root, original light values inside .light-scope
+    // Clara colour variables: light on :root, dark under .theme-dark (set by lib/theme.js).
+    // Anything wrapped in .light-scope (email previews, the public subscribe page) stays light.
     plugin(({ addBase }) => {
-      addBase({ ":root": palette.darkVars, ".light-scope": palette.lightVars });
+      addBase({ ":root": palette.lightVars, ".theme-dark": palette.darkVars, ".theme-dark .light-scope": palette.lightVars });
     }),
   ],
 };

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { Wordmark } from "@/components/Logo";
+import { PASSWORD_MIN } from "@/pages/Login";
 import { Loader2, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,7 +19,7 @@ export default function ResetPassword() {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (pw.length < 6) return toast.error("Password must be at least 6 characters");
+    if (pw.length < PASSWORD_MIN) return toast.error(`Password must be at least ${PASSWORD_MIN} characters`);
     if (pw !== pw2) return toast.error("Passwords do not match");
     setLoading(true);
     try {
@@ -33,9 +34,9 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-7 bg-[#0B0D12] px-6 py-10">
+    <div className="min-h-screen flex flex-col items-center justify-center gap-7 clara-canvas-bg px-6 py-10">
       <Wordmark product="Campaigns" size={24} />
-      <div className="w-full max-w-[420px] bg-white rounded-[28px] clara-soft p-8 clara-fade-up">
+      <div className="w-full max-w-[420px] clara-card rounded-[32px] p-8 sm:p-10 clara-fade-up">
         {!token ? (
           <div className="text-center">
             <p className="text-sm text-slate-600">This reset link is invalid or missing a token.</p>
@@ -47,28 +48,28 @@ export default function ResetPassword() {
             <h1 className="font-display text-2xl font-bold text-slate-900">Password updated</h1>
             <p className="text-sm text-slate-500 mt-1 mb-6">You can now sign in with your new password.</p>
             <button data-testid="goto-login-btn" onClick={() => navigate("/login")}
-              className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-full h-[50px] transition-colors">Go to sign in</button>
+              className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-2xl h-12 transition-colors">Go to sign in</button>
           </div>
         ) : (
           <>
             <div className="flex items-center gap-2 mb-1">
-              <ShieldCheck className="h-6 w-6 text-rose-600" />
+              <ShieldCheck className="h-6 w-6 text-[var(--clara-link)]" />
               <h1 className="font-display text-2xl font-bold text-slate-900">Set a new password</h1>
             </div>
-            <p className="text-sm text-slate-500 mb-6">Choose a strong password for your account.</p>
+            <p className="text-sm text-slate-500 mb-6">Choose a strong password of at least {PASSWORD_MIN} characters.</p>
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">New password</label>
-                <input data-testid="new-password-input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required
-                  className="w-full h-11 px-4 border border-slate-200 rounded-[22px] text-sm outline-none" />
+                <input data-testid="new-password-input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={PASSWORD_MIN} autoComplete="new-password"
+                  className="w-full h-12 px-4 border border-slate-200 rounded-2xl text-sm outline-none" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Confirm password</label>
-                <input data-testid="confirm-password-input" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} required
-                  className="w-full h-11 px-4 border border-slate-200 rounded-[22px] text-sm outline-none" />
+                <input data-testid="confirm-password-input" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} required autoComplete="new-password"
+                  className="w-full h-12 px-4 border border-slate-200 rounded-2xl text-sm outline-none" />
               </div>
               <button data-testid="reset-submit-btn" disabled={loading}
-                className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-full h-[50px] transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
+                className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-2xl h-12 transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />} Update password
               </button>
             </form>

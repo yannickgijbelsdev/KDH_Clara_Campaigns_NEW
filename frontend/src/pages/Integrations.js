@@ -98,7 +98,7 @@ export default function Integrations() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-testid="smtp-config-card">
           <div className="flex items-center gap-4 p-6 border-b border-slate-100">
             <div className="h-12 w-12 rounded-xl bg-[#7380b6]/10 flex items-center justify-center">
-              <Server className="h-6 w-6 text-[#AAB4E0]" />
+              <Server className="h-6 w-6 text-[var(--clara-link)]" />
             </div>
             <div className="flex-1">
               <h2 className="font-display font-semibold text-slate-900">SMTP server</h2>
@@ -132,7 +132,7 @@ export default function Integrations() {
                   <div className="flex flex-wrap gap-2">
                     {PRESETS.map((p) => (
                       <button key={p.id} data-testid={`smtp-preset-${p.id}`} type="button" onClick={() => applyPreset(p)}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium border border-slate-200 text-slate-700 hover:border-[#7380b6] hover:text-[#AAB4E0] hover:bg-[#7380b6]/5 rounded-full px-3 py-1.5 transition-colors">
+                        className="inline-flex items-center gap-1.5 text-xs font-medium border border-slate-200 text-slate-700 hover:border-[#7380b6] hover:text-[var(--clara-link)] hover:bg-[#7380b6]/5 rounded-full px-3 py-1.5 transition-colors">
                         {p.name}
                       </button>
                     ))}
@@ -218,7 +218,7 @@ export default function Integrations() {
         <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6" data-testid="timezone-card">
           <div className="flex items-center gap-4 mb-4">
             <div className="h-11 w-11 rounded-xl bg-[#7380b6]/10 flex items-center justify-center shrink-0">
-              <Clock className="h-5 w-5 text-[#AAB4E0]" />
+              <Clock className="h-5 w-5 text-[var(--clara-link)]" />
             </div>
             <div>
               <h3 className="font-display font-semibold text-slate-900">Timezone</h3>
@@ -240,7 +240,7 @@ export default function Integrations() {
 
         <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
           <h3 className="font-display font-semibold text-slate-900 mb-1 flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-[#AAB4E0]" /> How to set up SMTP
+            <BookOpen className="h-5 w-5 text-[var(--clara-link)]" /> How to set up SMTP
           </h3>
           <p className="text-sm text-slate-500 mb-5">Get these details from your email or hosting provider.</p>
           <ol className="space-y-4">

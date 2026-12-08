@@ -141,7 +141,7 @@ export default function AnalyticsPanel() {
           <div className="flex bg-slate-100 rounded-full p-1">
             {PRESETS.map((p) => (
               <button key={p.days} data-testid={`analytics-range-${p.days}`} onClick={() => { setDays(p.days); setSelectedDay(null); }}
-                className={`text-sm px-3.5 py-1.5 rounded-full transition-colors ${days === p.days ? "bg-white text-[#AAB4E0] font-semibold clara-soft" : "text-slate-500 hover:text-slate-700"}`}>
+                className={`text-sm px-3.5 py-1.5 rounded-full transition-colors ${days === p.days ? "bg-white text-[var(--clara-link)] font-semibold clara-soft" : "text-slate-500 hover:text-slate-700"}`}>
                 {p.label}
               </button>
             ))}
@@ -157,11 +157,11 @@ export default function AnalyticsPanel() {
         <>
           {/* KPI cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Kpi testid="kpi-campaigns" icon={Send} label="Campaigns sent" value={t.campaigns_sent} color="bg-[#7380b6]/10 text-[#AAB4E0]" />
-            <Kpi testid="kpi-emails" icon={Send} label="Emails delivered" value={t.emails_sent} color="bg-[#7380b6]/10 text-[#AAB4E0]" />
+            <Kpi testid="kpi-campaigns" icon={Send} label="Campaigns sent" value={t.campaigns_sent} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
+            <Kpi testid="kpi-emails" icon={Send} label="Emails delivered" value={t.emails_sent} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
             <Kpi testid="kpi-open-rate" icon={MailOpen} label="Open rate" value={`${t.open_rate}%`} sub={`${t.opened} opens`} color="bg-emerald-50 text-emerald-600" />
             <Kpi testid="kpi-click-rate" icon={MousePointerClick} label="Click rate" value={`${t.click_rate}%`} sub={`${t.clicked} clicks`} color="bg-amber-50 text-amber-600" />
-            <Kpi testid="kpi-added" icon={UserPlus} label="Subscribers added" value={t.subscribers_added} color="bg-[#7380b6]/10 text-[#AAB4E0]" />
+            <Kpi testid="kpi-added" icon={UserPlus} label="Subscribers added" value={t.subscribers_added} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
             <Kpi testid="kpi-unsub" icon={UserMinus} label="Unsubscribed" value={t.unsubscribed} color="bg-rose-50 text-rose-600" />
             <Kpi testid="kpi-tests" icon={FlaskConical} label="Test sends" value={t.test_sends} color="bg-sky-50 text-sky-600" />
             <Kpi testid="kpi-failed" icon={AlertCircle} label="Failed" value={t.failed} color="bg-rose-50 text-rose-600" />
@@ -173,10 +173,10 @@ export default function AnalyticsPanel() {
               <div className="lg:col-span-2">
                 <ResponsiveContainer width="100%" height={280}>
                   <LineChart data={data.timeseries} margin={{ left: -18, right: 8, top: 6 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232937" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" vertical={false} />
                     <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
-                    <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid #2A3140", background: "#161A22", color: "#E8ECF4", fontSize: 12 }} />
+                    <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Line type="monotone" dataKey="sent" name="Sent" stroke="#7380b6" strokeWidth={2.5} dot={false} />
                     <Line type="monotone" dataKey="opened" name="Opened" stroke="#10B981" strokeWidth={2.5} dot={false} />
@@ -196,7 +196,7 @@ export default function AnalyticsPanel() {
                       <Pie data={sendTypeData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
                         {sendTypeData.map((e, i) => <Cell key={i} fill={e.color} />)}
                       </Pie>
-                      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #2A3140", background: "#161A22", color: "#E8ECF4", fontSize: 12 }} />
+                      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="space-y-1.5 mt-2">
@@ -218,10 +218,10 @@ export default function AnalyticsPanel() {
               <Panel testid="chart-growth" title="Subscriber growth">
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={data.subscriber_growth} margin={{ left: -18, right: 8, top: 6 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#232937" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
-                  <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid #2A3140", background: "#161A22", color: "#E8ECF4", fontSize: 12 }} />
+                  <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="added" name="Added" fill="#7380b6" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="unsubscribed" name="Unsubscribed" fill="#F43F5E" radius={[4, 4, 0, 0]} />
@@ -236,10 +236,10 @@ export default function AnalyticsPanel() {
               ) : (
                 <ResponsiveContainer width="100%" height={260}>
                   <BarChart data={campaignBars} layout="vertical" margin={{ left: 8, right: 16, top: 6 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232937" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" horizontal={false} />
                     <XAxis type="number" unit="%" tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
                     <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11, fill: "#A3ADBF" }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #2A3140", background: "#161A22", color: "#E8ECF4", fontSize: 12 }} />
+                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Bar dataKey="open_rate" name="Open %" fill="#10B981" radius={[0, 4, 4, 0]} />
                     <Bar dataKey="click_rate" name="Click %" fill="#F59E0B" radius={[0, 4, 4, 0]} />
@@ -279,7 +279,7 @@ export default function AnalyticsPanel() {
                 <>
                   <div className="grid grid-cols-4 gap-2 mb-4">
                     {[
-                      { l: "Sent", v: dayDetail.sent, c: "text-[#AAB4E0]" },
+                      { l: "Sent", v: dayDetail.sent, c: "text-[var(--clara-link)]" },
                       { l: "Opened", v: dayDetail.opened, c: "text-emerald-600" },
                       { l: "Clicked", v: dayDetail.clicked, c: "text-amber-600" },
                       { l: "Tests", v: dayDetail.tests, c: "text-sky-600" },
@@ -343,7 +343,7 @@ export default function AnalyticsPanel() {
                               <div key={h} title={`${wd} ${fmtHour(h)} · ${v} opens`}
                                 data-testid={`heat-${w}-${h}`}
                                 className={`flex-1 h-5 rounded-[3px] ${isBest ? "ring-2 ring-amber-400" : ""}`}
-                                style={{ background: v ? `rgba(115,128,182,${alpha})` : "#1F2430" }} />
+                                style={{ background: v ? `rgba(115,128,182,${alpha})` : "var(--clara-raised)" }} />
                             );
                           })}
                         </div>

@@ -199,7 +199,7 @@ export default function Admin() {
                     <div className="flex items-center justify-end gap-1.5">
                       <button data-testid={`edit-user-${u.id}`} title="Edit user"
                         onClick={() => setEditUser({ id: u.id, name: u.name || "", email: u.email, role: u.role || "user" })}
-                        className="p-2 text-slate-400 hover:text-[#AAB4E0] hover:bg-[#7380b6]/10 rounded-lg clara-trans"><Pencil className="h-4 w-4" /></button>
+                        className="p-2 text-slate-400 hover:text-[var(--clara-link)] hover:bg-[#7380b6]/10 rounded-lg clara-trans"><Pencil className="h-4 w-4" /></button>
                       <button data-testid={`reset-user-${u.id}`} title="Send password reset"
                         onClick={() => sendReset(u)}
                         className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg clara-trans"><KeyRound className="h-4 w-4" /></button>
@@ -225,7 +225,7 @@ export default function Admin() {
                 </div>
                 <div className="flex items-center gap-1">
                   <button data-testid={`edit-company-${c.id}`} title="Rename company" onClick={() => setEditCompany({ id: c.id, name: c.name })}
-                    className="p-1.5 text-slate-400 hover:text-[#AAB4E0] hover:bg-[#7380b6]/10 rounded-lg"><Pencil className="h-4 w-4" /></button>
+                    className="p-1.5 text-slate-400 hover:text-[var(--clara-link)] hover:bg-[#7380b6]/10 rounded-lg"><Pencil className="h-4 w-4" /></button>
                   <button data-testid={`delete-company-${c.id}`} onClick={() => removeCompany(c.id)}
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="h-4 w-4" /></button>
                 </div>

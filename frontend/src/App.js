@@ -1,7 +1,7 @@
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { Toaster } from "sonner";
-import { CheckCircle2, XCircle, Info, Loader2 } from "lucide-react";
+import ClaraToaster from "@/components/ClaraToaster";
+import AppLoadingScreen from "@/components/AppLoadingScreen";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import TopLoadingBar from "@/components/TopLoadingBar";
@@ -24,7 +24,7 @@ import ResetPassword from "@/pages/ResetPassword";
 function Protected({ children }) {
   const { user, ready } = useAuth();
   if (!ready || user === null) {
-    return <div className="min-h-screen flex items-center justify-center text-slate-400">Laden…</div>;
+    return <AppLoadingScreen />;
   }
   if (!user) return <Navigate to="/login" replace />;
   return children;
@@ -32,7 +32,7 @@ function Protected({ children }) {
 
 function PublicOnly({ children }) {
   const { user, ready } = useAuth();
-  if (!ready) return <div className="min-h-screen flex items-center justify-center text-slate-400">Laden…</div>;
+  if (!ready) return <AppLoadingScreen />;
   if (user) return <Navigate to="/dashboard" replace />;
   return children;
 }
@@ -44,17 +44,7 @@ function App() {
         <AuthProvider>
           <ConfirmProvider>
             <TopLoadingBar />
-          <Toaster
-            position="top-right"
-            gap={10}
-            toastOptions={{ duration: 3500, className: "clara-toast" }}
-            icons={{
-              success: <CheckCircle2 className="h-5 w-5 text-emerald-500" />,
-              error: <XCircle className="h-5 w-5 text-rose-500" />,
-              info: <Info className="h-5 w-5 text-indigo-500" />,
-              loading: <Loader2 className="h-5 w-5 text-slate-400 animate-spin" />,
-            }}
-          />
+          <ClaraToaster />
           <Routes>
             <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
             <Route path="/reset-password" element={<ResetPassword />} />

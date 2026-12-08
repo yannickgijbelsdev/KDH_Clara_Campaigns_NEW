@@ -67,7 +67,7 @@ export default function Plans() {
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[11px] font-semibold px-3 py-1 rounded-full">Most popular</span>
               ) : null}
               <span className={`flex h-11 w-11 items-center justify-center rounded-2xl mb-4 ${
-                isCurrent ? "bg-[#7380b6]/10 text-[#AAB4E0]" : p.paid ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}><p.icon className="h-5 w-5" /></span>
+                isCurrent ? "bg-[#7380b6]/10 text-[var(--clara-link)]" : p.paid ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}><p.icon className="h-5 w-5" /></span>
               <h2 className="font-display text-xl font-bold text-slate-900">{p.name}</h2>
               <p className="text-sm text-slate-500 mt-0.5 mb-4">{p.tagline}</p>
               <div className="mb-5">

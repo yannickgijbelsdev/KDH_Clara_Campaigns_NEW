@@ -1,5 +1,5 @@
 /*
- * Clara dark palette.
+ * Clara palette (light and dark).
  *
  * The app's pages are written with ordinary Tailwind colour classes
  * (bg-white, text-slate-900, bg-rose-600, …). Instead of rewriting every page,

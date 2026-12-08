@@ -293,7 +293,7 @@ export default function Contacts() {
                   <td className="px-5 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <button data-testid={`edit-contact-${c.id}`} onClick={() => openEdit(c)} title="Edit contact"
-                        className="p-1.5 text-slate-400 hover:text-[#AAB4E0] hover:bg-[#7380b6]/10 rounded-lg transition-colors">
+                        className="p-1.5 text-slate-400 hover:text-[var(--clara-link)] hover:bg-[#7380b6]/10 rounded-lg transition-colors">
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button data-testid={`history-contact-${c.id}`} onClick={() => openHistory(c)} title="Campaign history"

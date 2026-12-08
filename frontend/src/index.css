@@ -1,16 +1,43 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
- * Clara design (dark). Colour classes in the pages (bg-white, text-slate-*,
- * bg-rose-*, …) are mapped to this palette in clara-palette.js; wrap anything
- * that must stay light (email previews, the public subscribe page) in
- * `.light-scope`.
+ * Clara design, light and dark, the same as Clara itself.
+ * lib/theme.js puts `theme-dark` on <html> (light, dark or automatic).
+ * Colour classes in the pages (bg-white, text-slate-*, bg-rose-*, …) follow the
+ * theme through clara-palette.js. Wrap anything that must stay light (email
+ * previews, the public subscribe page) in `.light-scope`.
  */
 :root {
+    --clara-bg: #f3f4f7;
+    --clara-surface: #ffffff;
+    --clara-raised: #f1f2f5;
+    --clara-well: #f6f7f9;
+    --clara-line: #e7e8ec;
+    --clara-line-strong: #d9dbe1;
+    --clara-text: #18181b;
+    --clara-muted: #71717a;
+    --clara-soft-text: #52525b;
+    --clara-ink: #ffffff;
+    --clara-pill: #0f172a;
+    --clara-primary: #5F6CA6;
+    --clara-primary-hover: #545F96;
+    --clara-brand: #7380B6;
+    --clara-link: #5F6CA6;
+    --clara-danger-text: #e11d48;
+    --clara-danger-bg: #fff1f2;
+    --clara-shadow: 0 0 0 1px rgba(15, 23, 42, .04), 0 1px 2px rgba(15, 23, 42, .04), 0 10px 28px -8px rgba(15, 23, 42, .08);
+    --clara-shadow-lift: 0 2px 4px rgba(15, 23, 42, .05), 0 14px 32px rgba(15, 23, 42, .09);
+    --clara-pop-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 24px 60px rgba(15, 23, 42, .16);
+    --clara-scroll-thumb: rgba(15, 23, 42, 0.18);
+    --clara-scroll-thumb-hover: rgba(15, 23, 42, 0.34);
+    --o365-blue: #0078D4;
+    color-scheme: light;
+}
+.theme-dark {
     --clara-bg: #0B0D12;
     --clara-surface: #161A22;
     --clara-raised: #1F2430;
@@ -26,13 +53,15 @@
     --clara-primary-hover: #6E7BB6;
     --clara-brand: #7380B6;
     --clara-link: #AAB4E0;
-    --clara-light-bg: #0B0D12;
-    --clara-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 16px 40px rgba(0, 0, 0, .35);
-    --clara-shadow-lift: 0 2px 4px rgba(0, 0, 0, .25), 0 26px 50px rgba(0, 0, 0, .55);
-    --o365-blue: #0078D4;
+    --clara-danger-text: #FDA4AF;
+    --clara-danger-bg: #2A1D24;
+    --clara-shadow: 0 0 0 1px rgba(255, 255, 255, .05), 0 16px 40px -12px rgba(0, 0, 0, .55);
+    --clara-shadow-lift: 0 2px 4px rgba(0, 0, 0, .3), 0 24px 48px rgba(0, 0, 0, .5);
+    --clara-pop-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 24px 60px rgba(0, 0, 0, .55);
+    --clara-scroll-thumb: rgba(255, 255, 255, 0.16);
+    --clara-scroll-thumb-hover: rgba(255, 255, 255, 0.3);
     color-scheme: dark;
 }
-
 .light-scope {
     color-scheme: light;
     color: #0f172a;
@@ -40,7 +69,9 @@
 
 body {
     margin: 0;
-    font-family: 'Outfit', system-ui, sans-serif;
+    font-family: 'Geist', 'Outfit', system-ui, sans-serif;
+    font-feature-settings: 'ss01', 'cv11';
+    letter-spacing: -0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background: var(--clara-bg);
@@ -53,44 +84,136 @@ button, a, input, textarea, select, .clara-trans {
 }
 button:not(:disabled):active, a:active { transform: scale(.97); }
 
-/* cards and floating surfaces */
+/* App backdrop: calm grey with a faint brand glow in the corner */
+.clara-canvas-bg {
+    background-color: #f3f4f7;
+    background-image: radial-gradient(1200px 600px at 0% 0%, rgba(115, 128, 182, 0.10), transparent 60%),
+      radial-gradient(900px 500px at 100% 100%, rgba(115, 128, 182, 0.06), transparent 60%);
+}
+.theme-dark .clara-canvas-bg {
+    background-color: #0c0f14;
+    background-image: radial-gradient(1200px 600px at 0% 0%, rgba(115, 128, 182, 0.12), transparent 60%);
+}
+
+/* Surfaces: white (dark: raised grey), borderless, lifted by shadow only */
+.clara-card { background-color: var(--clara-surface); border-radius: 22px; box-shadow: var(--clara-shadow); }
+.theme-dark .clara-card { background-color: #1b2029; }
+.clara-well { background-color: var(--clara-well); border-radius: 16px; }
+.clara-pop-surface { background-color: var(--clara-surface); box-shadow: var(--clara-pop-shadow); }
 .clara-soft { box-shadow: var(--clara-shadow); }
-.clara-hover { transition: transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s cubic-bezier(.2,.8,.2,1); }
-.clara-hover:hover { transform: translateY(-4px); box-shadow: var(--clara-shadow-lift); }
+.clara-hover { transition: transform .25s ease, box-shadow .25s ease; }
+.clara-hover:hover { transform: translateY(-2px); box-shadow: var(--clara-shadow-lift); }
 .light-scope .clara-soft { box-shadow: 0 4px 24px rgba(2, 6, 23, 0.06); }
 
-/* Big cards follow the design's 28px corner */
+/* ── Shell (rail, top bar, dock) ── */
+.clara-rail {
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 48px rgba(15, 23, 42, 0.1);
+}
+.theme-dark .clara-rail {
+    background: #161a22;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+.clara-rail-pill { background: #0f172a; box-shadow: 0 10px 15px -3px rgba(15, 23, 42, .25), 0 4px 6px -4px rgba(15, 23, 42, .25); }
+.theme-dark .clara-rail-pill { background: #f1f4f9; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.5); }
+.clara-rail-item { color: #71717a; }
+.clara-rail-item:hover { color: #18181b; background: #f4f4f5; }
+.theme-dark .clara-rail-item { color: #8B95A7; }
+.theme-dark .clara-rail-item:hover { color: #E8ECF4; background: #1F2430; }
+.clara-rail-item.is-active, .clara-rail-item.is-active:hover { color: #ffffff; background: transparent; }
+.theme-dark .clara-rail-item.is-active, .theme-dark .clara-rail-item.is-active:hover { color: #0b0d12; }
+.clara-rail-divider { background: #e4e4e7; }
+.theme-dark .clara-rail-divider { background: #2A3140; }
+.clara-rail-badge { --tw-ring-color: #ffffff; }
+.theme-dark .clara-rail-badge { --tw-ring-color: #161a22; }
+.clara-logo-tile { background: #f4f4f5; }
+.theme-dark .clara-logo-tile { background: #1F2430; }
+.clara-switch-dot { background: #ffffff; color: #52525b; border-color: #e4e4e7; }
+.theme-dark .clara-switch-dot { background-color: #1f2430; color: #a3adbf; border-color: #161a22; }
+.clara-topbar { background: transparent; }
+.clara-topbtn { background: var(--clara-surface); color: var(--clara-soft-text); box-shadow: var(--clara-shadow); }
+.clara-topbtn:hover { color: var(--clara-text); }
+.clara-dock-avatar {
+    border-color: #ffffff; background-color: #0f172a; color: #ffffff;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+}
+.theme-dark .clara-dock-avatar {
+    border-color: #161a22; background-color: #2a3140; color: #E8ECF4;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.clara-menu-item { color: var(--clara-text); }
+.clara-menu-item:hover { background: var(--clara-raised); }
+.clara-menu-item.is-danger { color: var(--clara-danger-text); }
+.clara-menu-item.is-danger:hover { background: var(--clara-danger-bg); }
+.clara-seg { background: var(--clara-raised); }
+.clara-seg > button { color: var(--clara-muted); }
+.clara-seg > button:hover { color: var(--clara-text); }
+.clara-seg > button.is-on { background: var(--clara-surface); color: var(--clara-text); box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
+.theme-dark .clara-seg > button.is-on { background: #2A3140; box-shadow: none; }
+
+/* Clara's login brand panel */
+.clara-aurora {
+    --c: #7380b6;
+    background:
+      radial-gradient(60% 120% at 15% 20%, color-mix(in srgb, var(--c) 55%, transparent), transparent 70%),
+      radial-gradient(50% 120% at 85% 80%, color-mix(in srgb, var(--c) 35%, #ffffff), transparent 70%),
+      linear-gradient(120deg, color-mix(in srgb, var(--c) 18%, #ffffff), #ffffff);
+    background-size: 160% 160%, 160% 160%, 100% 100%;
+    animation: clara-aurora 9s ease-in-out infinite alternate;
+}
+.theme-dark .clara-aurora {
+    background:
+      radial-gradient(60% 120% at 15% 20%, color-mix(in srgb, var(--c) 55%, transparent), transparent 70%),
+      radial-gradient(50% 120% at 85% 80%, color-mix(in srgb, var(--c) 30%, #161a22), transparent 70%),
+      linear-gradient(120deg, color-mix(in srgb, var(--c) 18%, #161a22), #161a22);
+    background-size: 160% 160%, 160% 160%, 100% 100%;
+}
+@keyframes clara-aurora {
+    from { background-position: 0% 0%, 100% 100%, 0 0; }
+    to { background-position: 60% 40%, 40% 60%, 0 0; }
+}
+
+/* Light ↔ dark fades instead of snapping */
+.theme-switching *, .theme-switching *::before, .theme-switching *::after {
+    transition: background-color 0.6s ease, color 0.6s ease, border-color 0.6s ease, box-shadow 0.6s ease, fill 0.6s ease !important;
+}
+
+/* Big cards follow the design's corner */
 .rounded-3xl { border-radius: 28px; }
 
-/* Bordered white cards from the old light layout become floating dark cards */
+/* Bordered white cards from the old layout become floating, borderless cards */
 :is(.bg-white.rounded-xl, .bg-white.rounded-2xl).border:not(.light-scope, .light-scope *) {
     border-color: transparent;
     box-shadow: var(--clara-shadow);
     border-radius: 22px;
 }
-/* Segmented controls: the selected (bg-white) option becomes the light pill */
-.bg-slate-100 > button.bg-white:not(.light-scope *) {
-    background-color: var(--clara-pill);
-    color: var(--clara-ink);
+/* Segmented controls: the selected (bg-white) option becomes the pill */
+.theme-dark .bg-slate-100 > button.bg-white:not(.light-scope *) {
+    background-color: #2A3140;
+    color: var(--clara-text);
 }
 
-/* Inputs: dark well, pill-ish, periwinkle focus ring */
+/* Inputs: well, pill-ish, periwinkle focus ring */
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):focus,
 textarea:focus,
 select:focus {
     outline: none;
     border-color: var(--clara-brand) !important;
-    box-shadow: 0 0 0 4px rgba(115, 128, 182, .35);
+    box-shadow: 0 0 0 4px rgba(115, 128, 182, .25);
 }
 .light-scope input:focus, .light-scope textarea:focus, .light-scope select:focus { box-shadow: none; }
 input[type=checkbox], input[type=radio] { accent-color: var(--clara-primary); }
-::placeholder { color: #566073; }
+::placeholder { color: #a1a1aa; }
+.theme-dark ::placeholder { color: #566073; }
 .light-scope ::placeholder { color: #94a3b8; }
 select option { background: var(--clara-surface); color: var(--clara-text); }
+.theme-dark ::selection { background: rgba(115, 128, 182, 0.45); }
+.theme-dark tbody tr:hover { background-color: rgba(255, 255, 255, 0.025); }
 
 /* Links inside running text */
 .clara-link { color: var(--clara-link); }
-.clara-link:hover { color: #D3D9F2; }
+.clara-link:hover { color: #454d72; }
+.theme-dark .clara-link:hover { color: #D3D9F2; }
 
 /* top loading bar */
 .clara-loadbar-track {
@@ -109,24 +232,70 @@ select option { background: var(--clara-surface); color: var(--clara-text); }
     100% { left: 100%; width: 40%; }
 }
 
-/* toasts */
-[data-sonner-toaster] { font-family: 'Outfit', system-ui, sans-serif; }
-[data-sonner-toast] {
-    border-radius: 20px !important;
-    border: 1px solid var(--clara-line) !important;
-    box-shadow: 0 18px 45px rgba(0, 0, 0, .5) !important;
-    padding: 15px 17px !important;
-    background: rgba(22, 26, 34, 0.96) !important;
-    color: var(--clara-text) !important;
-    backdrop-filter: blur(12px);
-    gap: 12px !important;
+/* ── Notifications: Clara's toasts ── */
+[data-sonner-toaster] { font-family: 'Geist', 'Outfit', system-ui, sans-serif; }
+.clara-toast {
+    --toast-bg: #ffffff;
+    --toast-fg: #18181b;
+    --toast-muted: #71717a;
+    --toast-line: rgba(24, 24, 27, 0.06);
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: var(--width, 380px);
+    padding: 12px 14px 12px 12px;
+    border-radius: 20px;
+    background: var(--toast-bg);
+    color: var(--toast-fg);
+    font-size: 13.5px;
+    border: 1px solid var(--toast-line);
+    box-shadow: 0 16px 48px -12px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06);
 }
-[data-sonner-toast] [data-title] { font-weight: 600; color: var(--clara-text); }
-[data-sonner-toast] [data-description] { color: var(--clara-muted); }
-[data-sonner-toast] [data-icon] { margin-right: 4px; }
-[data-sonner-toast][data-type="success"] { box-shadow: 0 18px 45px rgba(0,0,0,.5), inset 4px 0 0 #10b981 !important; }
-[data-sonner-toast][data-type="error"]   { box-shadow: 0 18px 45px rgba(0,0,0,.5), inset 4px 0 0 #f43f5e !important; }
-[data-sonner-toast][data-type="info"]    { box-shadow: 0 18px 45px rgba(0,0,0,.5), inset 4px 0 0 #7380b6 !important; }
+.theme-dark .clara-toast {
+    --toast-bg: #1b2029;
+    --toast-fg: #eef0f4;
+    --toast-muted: #9aa1ad;
+    --toast-line: rgba(255, 255, 255, 0.07);
+    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.clara-toast-iconslot { margin: 0; width: auto; height: auto; flex-shrink: 0; }
+.clara-toast-icon { width: 32px; height: 32px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.clara-toast-icon--success { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.clara-toast-icon--error   { background: rgba(225, 29, 72, 0.10); color: #e11d48; }
+.clara-toast-icon--warning { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.clara-toast-icon--info    { background: rgba(115, 128, 182, 0.14); color: #5f6ca3; }
+.theme-dark .clara-toast-icon--success { color: #34d399; background: rgba(52, 211, 153, 0.12); }
+.theme-dark .clara-toast-icon--error   { color: #fb7185; background: rgba(251, 113, 133, 0.12); }
+.theme-dark .clara-toast-icon--warning { color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+.theme-dark .clara-toast-icon--info    { color: #a5b0de; background: rgba(165, 176, 222, 0.14); }
+.clara-toast-content { flex: 1; min-width: 0; padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.clara-toast-title { font-weight: 500; color: var(--toast-fg); word-break: break-word; }
+.clara-toast-desc { color: var(--toast-muted); font-size: 12.5px; word-break: break-word; }
+.clara-toast-action, .clara-toast-cancel {
+    align-self: center; flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 500; cursor: pointer; border: 0; white-space: nowrap;
+}
+.clara-toast-action { background: #7380b6; color: #fff; }
+.clara-toast-action:hover { background: #5f6ca3; }
+.clara-toast-cancel { background: transparent; color: var(--toast-muted); }
+.clara-toast-cancel:hover { color: var(--toast-fg); }
+.clara-toast-close {
+    position: absolute; top: -6px; right: -6px; left: auto;
+    width: 22px; height: 22px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--toast-bg); color: var(--toast-muted);
+    border: 1px solid var(--toast-line);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    opacity: 0; transition: opacity .15s ease; cursor: pointer;
+}
+.clara-toast:hover .clara-toast-close, .clara-toast-close:focus-visible { opacity: 1; }
+.clara-toast-close svg { width: 11px; height: 11px; }
+
+/* ── Notices (setup banners) ── */
+.clara-notice { background: var(--clara-surface); box-shadow: var(--clara-shadow); }
+.clara-notice-icon { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.theme-dark .clara-notice-icon { background: rgba(251, 191, 36, 0.12); color: #fbbf24; }
 
 h1, h2, h3, h4, .font-display {
     font-family: 'Outfit', system-ui, sans-serif;
@@ -139,35 +308,53 @@ h1, h2, h3, h4, .font-display {
 
 @layer base {
     :root {
-        --background: 223 22% 6%;
-        --foreground: 220 35% 93%;
-        --card: 222 21% 11%;
-        --card-foreground: 220 35% 93%;
-        --popover: 222 21% 11%;
-        --popover-foreground: 220 35% 93%;
+        --background: 240 5% 94.5%;
+        --foreground: 240 10% 10%;
+        --card: 0 0% 100%;
+        --card-foreground: 240 10% 10%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 240 10% 10%;
         --primary: 229 27% 51%;
         --primary-foreground: 0 0% 100%;
-        --secondary: 223 21% 15%;
-        --secondary-foreground: 220 35% 93%;
-        --muted: 223 21% 15%;
-        --muted-foreground: 218 14% 60%;
-        --accent: 223 21% 15%;
-        --accent-foreground: 220 35% 93%;
+        --secondary: 240 5% 92%;
+        --secondary-foreground: 240 10% 10%;
+        --muted: 240 5% 92%;
+        --muted-foreground: 240 5% 46%;
+        --accent: 240 5% 92%;
+        --accent-foreground: 240 10% 10%;
         --destructive: 0 72% 51%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 222 22% 18%;
-        --input: 222 21% 21%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 240 5% 90%;
+        --input: 240 5% 87%;
         --ring: 229 29% 58%;
         --radius: 1rem;
     }
-    .light-scope {
+    .theme-dark {
+        --background: 222 24% 5%;
+        --foreground: 220 30% 93%;
+        --card: 220 21% 11%;
+        --card-foreground: 220 30% 93%;
+        --popover: 220 21% 11%;
+        --popover-foreground: 220 30% 93%;
+        --primary: 229 27% 51%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 222 21% 15%;
+        --secondary-foreground: 220 30% 93%;
+        --muted: 222 21% 15%;
+        --muted-foreground: 219 13% 60%;
+        --accent: 222 21% 15%;
+        --accent-foreground: 220 30% 93%;
+        --border: 221 21% 21%;
+        --input: 221 21% 21%;
+        --ring: 227 29% 59%;
+    }
+    .theme-dark .light-scope {
         --background: 0 0% 100%;
         --foreground: 222 47% 11%;
         --card: 0 0% 100%;
         --card-foreground: 222 47% 11%;
         --popover: 0 0% 100%;
         --popover-foreground: 222 47% 11%;
-        --primary: 229 29% 58%;
         --secondary: 210 40% 96%;
         --secondary-foreground: 222 47% 11%;
         --muted: 210 40% 96%;
@@ -183,12 +370,13 @@ h1, h2, h3, h4, .font-display {
     * {
         @apply border-border;
     }
-    body {
-        @apply bg-background text-foreground;
-    }
     input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), textarea, select {
-        background-color: var(--clara-well);
+        background-color: var(--clara-surface);
         color: var(--clara-text);
+    }
+    .theme-dark input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+    .theme-dark textarea, .theme-dark select {
+        background-color: var(--clara-well);
     }
     .light-scope input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
     .light-scope textarea, .light-scope select {
@@ -197,11 +385,14 @@ h1, h2, h3, h4, .font-display {
     }
 }
 
-/* Custom scrollbar */
+/* Scrollbars, as in Clara */
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2A3140; border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: #3A4252; }
+::-webkit-scrollbar-thumb { background-color: var(--clara-scroll-thumb); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--clara-scroll-thumb-hover); }
+@supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--clara-scroll-thumb) transparent; }
+}
 .scrollbar-hide { scrollbar-width: none; }
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 
@@ -241,7 +432,7 @@ h1, h2, h3, h4, .font-display {
     position: absolute; left: calc(100% + 16px); top: 50%;
     transform: translate(-8px, -50%); opacity: 0; pointer-events: none; white-space: nowrap;
     padding: 8px 14px; border-radius: 14px; background: var(--clara-pill); color: var(--clara-ink);
-    font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(15,23,42,.25);
     transition: opacity .2s ease, transform .3s cubic-bezier(.2,.8,.2,1); z-index: 80;
 }
 .clara-rail-item:hover .clara-tip, .clara-rail-item:focus-visible .clara-tip { opacity: 1; transform: translate(0, -50%); }
@@ -254,7 +445,7 @@ h1, h2, h3, h4, .font-display {
     background: var(--clara-surface);
     color: var(--clara-text);
     border-radius: 24px;
-    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+    box-shadow: var(--clara-pop-shadow);
     padding: 20px 20px 16px;
     max-width: 320px;
     padding-top: 46px;
@@ -328,3 +519,17 @@ h1, h2, h3, h4, .font-display {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Loading orbit, as in Clara */
+.clara-orbit { position: relative; width: 56px; height: 56px; display: inline-block; }
+.clara-orbit > span { position: absolute; inset: 0; border-radius: 9999px; border: 1.5px solid rgba(115, 128, 182, 0.35); animation: clara-orbit 3.2s ease-in-out infinite; }
+.clara-orbit > span:nth-child(2) { inset: 10px; animation-delay: 0.4s; border-color: rgba(115, 128, 182, 0.5); }
+.clara-orbit > span:nth-child(3) { inset: 21px; animation-delay: 0.8s; background: #7380b6; border: 0; }
+.clara-orbit.clara-orbit-sm { width: 40px; height: 40px; display: block; }
+.clara-orbit.clara-orbit-sm > span:nth-child(2) { inset: 7px; }
+.clara-orbit.clara-orbit-sm > span:nth-child(3) { inset: 15px; }
+@keyframes clara-orbit { 0%, 100% { transform: scale(0.92); opacity: 0.55; } 50% { transform: scale(1.06); opacity: 1; } }
+
+/* Dimmed backdrops behind dialogs: softer in light mode, as in Clara */
+:root:not(.theme-dark) .bg-black\/60:not(.light-scope *),
+:root:not(.theme-dark) .bg-black\/50:not(.light-scope *) { background-color: rgba(15, 23, 42, 0.32); }

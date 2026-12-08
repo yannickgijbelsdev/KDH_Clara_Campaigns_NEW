@@ -13,9 +13,9 @@ export function Wordmark({ product = "Campaigns", size = 20, className = "" }) {
   return (
     <span className={`inline-flex items-center gap-3 ${className}`}>
       <ClaraMark size={size} />
-      <span className="w-px bg-[#3A4252]" style={{ height: size }} />
-      <span className="font-display font-bold tracking-[-0.02em] text-[#E8ECF4] whitespace-nowrap" style={{ fontSize: size }}>
-        Clara{product && <span className="font-medium text-[#8B95A7]"> {product}</span>}
+      <span className="w-px bg-[var(--clara-line-strong)]" style={{ height: size }} />
+      <span className="font-display font-bold tracking-[-0.02em] text-[var(--clara-text)] whitespace-nowrap" style={{ fontSize: size }}>
+        Clara{product && <span className="font-medium text-[var(--clara-muted)]"> {product}</span>}
       </span>
     </span>
   );
