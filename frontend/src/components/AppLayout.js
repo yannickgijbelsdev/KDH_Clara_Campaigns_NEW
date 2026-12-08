@@ -212,7 +212,7 @@ function Avatar({ user, size = 48 }) {
   return <span className="text-[15px] font-semibold">{initials}</span>;
 }
 
-function Dock({ setupState }) {
+function Dock() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -237,19 +237,7 @@ function Dock({ setupState }) {
   };
 
   return (
-    <div className="fixed right-6 bottom-6 z-40 flex items-center gap-2.5 clara-dock-in" data-testid="profile-dock" ref={ref}>
-      {setupState && (
-        <button onClick={() => navigate(setupState.to)} data-testid="dock-status"
-          className={`hidden sm:flex items-center gap-2.5 h-12 pl-1.5 pr-4 rounded-3xl text-left text-[#E8ECF4] ${SURFACE}`}>
-          <span className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${setupState.ok ? "bg-[#10B981] clara-pulse" : "bg-[#D97706]"}`}>
-            {setupState.ok ? <ShieldCheck className="h-4 w-4" strokeWidth={1.8} /> : <AlertCircle className="h-4 w-4" strokeWidth={1.8} />}
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-[13px] font-semibold">{setupState.title}</span>
-            <span className="text-xs text-[#8B95A7]">{setupState.sub}</span>
-          </span>
-        </button>
-      )}
+    <div className="fixed right-6 bottom-6 z-[60] flex flex-col items-center gap-3 clara-dock-in" data-testid="profile-dock" ref={ref}>
       <div className="relative">
         <button data-testid="user-menu-btn" onClick={() => setOpen(!open)} aria-label={`Profile: ${user?.name || ""}`}
           className="relative flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#161A22] bg-[#F1F4F9] text-[#0B0D12] shadow-[0_18px_40px_rgba(0,0,0,.55)] hover:scale-105">
@@ -260,7 +248,7 @@ function Dock({ setupState }) {
           {open && (
             <motion.div initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-              className="absolute right-0 bottom-[68px] w-64 p-2 rounded-[24px] bg-[#161A22] shadow-[0_1px_2px_rgba(0,0,0,.25),0_24px_60px_rgba(0,0,0,.55)] z-50">
+              className="absolute right-0 bottom-[68px] w-64 origin-bottom-right p-2 rounded-[24px] bg-[#161A22] shadow-[0_1px_2px_rgba(0,0,0,.25),0_24px_60px_rgba(0,0,0,.55)] z-50">
               <div className="flex items-center gap-3 px-2.5 py-2.5">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#F1F4F9] text-[#0B0D12]">
                   <Avatar user={user} size={40} />
@@ -362,15 +350,6 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
   const groups = user?.role === "admin" ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS;
   const flat = groups.flat();
 
-  // Small status card in the dock: what still needs doing, or that all is set.
-  let setupState = null;
-  if (smtp && apiCfg) {
-    const open = [!smtp.configured && "SMTP", !(apiCfg.connected || apiCfg.website) && "Website"].filter(Boolean);
-    setupState = open.length
-      ? { ok: false, title: "Setup incomplete", sub: `${open.join(" & ")} to do`, to: !smtp.configured ? "/integrations" : "/developers" }
-      : { ok: true, title: "All set", sub: "Sending live", to: "/integrations" };
-  }
-
   return (
     <div className="min-h-screen bg-[#0B0D12] text-[#E8ECF4]">
       {user && user.role !== "admin" && user.onboarded !== true && <Onboarding />}
@@ -433,7 +412,7 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
         </div>
       </div>
 
-      <Dock setupState={setupState} />
+      <Dock />
     </div>
   );
 }
