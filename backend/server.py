@@ -1628,6 +1628,9 @@ async def send_test_campaign(campaign_id: str, s=Depends(scope)):
     except Exception as exc:
         logger.warning(f"test send failed for company {s['company_id']}: {exc}")
         raise HTTPException(status_code=400, detail="Test send failed. Check your SMTP settings and try again.")
+    # So the links in the test email work (they're followed, not counted).
+    await db.test_sends.insert_one({"track_id": track_id, "campaign_id": campaign_id, "company_id": s["company_id"],
+                                    "created_at": datetime.now(timezone.utc)})
     await db.send_events.insert_one({"user_id": s["user"]["id"], "company_id": s["company_id"],
                                      "campaign_id": campaign_id, "send_type": "test",
                                      "category_ids": [], "recipients": 1, "ts": now_iso()})
@@ -1735,28 +1738,37 @@ def _fallback_redirect():
     return RedirectResponse(os.environ.get("FRONTEND_URL") or _public_base() or "/")
 
 
-def _link_in_campaign(url: str, campaign_html: str) -> bool:
-    """Only links that are really in the campaign may be redirected to."""
-    if not url or not campaign_html or not SEC.safe_http_url(url):
-        return False
+def _link_in_campaign(url: str, campaign_html: str) -> str:
+    """The real address when this link is really in the campaign (only those may be redirected to), else ''."""
+    if not url or not campaign_html:
+        return ""
     hrefs = {html_lib.unescape(h).strip() for h in re.findall(r'href=["\']([^"\']+)["\']', campaign_html, flags=re.I)}
-    return url in hrefs
+    # Emails sent before the fix carry the escaped form (&amp;) in the link: accept both.
+    for candidate in (url.strip(), html_lib.unescape(url).strip()):
+        if candidate in hrefs and SEC.safe_http_url(candidate):
+            return candidate
+    return ""
 
 
 @api.get("/track/click/{track_id}")
 async def track_click(track_id: str, u: str = Query("")):
     delivery = await db.deliveries.find_one({"track_id": track_id})
     if not delivery:
-        return _fallback_redirect()
+        # Test emails: follow the link, but don't count it.
+        test = await db.test_sends.find_one({"track_id": track_id})
+        camp = await db.campaigns.find_one({"_id": oid(test["campaign_id"])}, {"html": 1}) if test and ObjectId.is_valid(test.get("campaign_id", "")) else None
+        target = _link_in_campaign(u, (camp or {}).get("html", ""))
+        return RedirectResponse(target) if target else _fallback_redirect()
     camp = None
     if delivery.get("campaign_id") and ObjectId.is_valid(delivery["campaign_id"]):
         camp = await db.campaigns.find_one({"_id": oid(delivery["campaign_id"])})
-    if not camp or not _link_in_campaign(u, camp.get("html", "")):
+    target = _link_in_campaign(u, (camp or {}).get("html", ""))
+    if not target:
         return _fallback_redirect()
     await db.deliveries.update_one({"track_id": track_id},
         {"$set": {"clicked": True, "opened": True, "last_click": now_iso()},
-         "$inc": {"click_count": 1}, "$addToSet": {"clicked_links": u}})
-    return RedirectResponse(u)
+         "$inc": {"click_count": 1}, "$addToSet": {"clicked_links": target}})
+    return RedirectResponse(target)
 
 
 async def _resolve_unsub(token: str):
@@ -2174,6 +2186,8 @@ async def startup():
         await db.users.create_index("email", unique=True)
         await db.contacts.create_index([("company_id", 1), ("email", 1)])
         await db.deliveries.create_index("track_id", unique=True)
+        await db.test_sends.create_index("track_id", unique=True)
+        await db.test_sends.create_index("created_at", expireAfterSeconds=30 * 86400)  # test links work for 30 days
         await db.deliveries.create_index([("campaign_id", 1)])
         await db.companies.create_index("owner_id")
         await db.companies.create_index("api_key", unique=True, sparse=True)

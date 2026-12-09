@@ -336,9 +336,10 @@ def personalize_html(html: str, track_id: str, backend_url: str, company: dict =
     def repl(m):
         quote_char = m.group(1)
         url = m.group(2)
-        if url.startswith("#") or url.startswith("mailto:") or "track/click" in url:
+        if url.startswith("#") or url.lower().startswith(("mailto:", "tel:")) or "track/click" in url:
             return m.group(0)
-        tracked = f"{backend_url}/api/track/click/{track_id}?u={quote(url, safe='')}"
+        # The href is HTML-escaped (&amp;); the tracker gets the real address.
+        tracked = f"{backend_url}/api/track/click/{track_id}?u={quote(_html.unescape(url), safe='')}"
         return f"href={quote_char}{tracked}{quote_char}"
 
     html = re.sub(r'href=(["\'])(.*?)\1', repl, html, flags=re.IGNORECASE)

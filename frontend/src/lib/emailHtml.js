@@ -31,7 +31,9 @@ function escapeText(t) {
 }
 const attr = (t) => escapeText(t).replace(/"/g, "&quot;");
 const href = (u) => {
-  const v = String(u || "").trim();
+  let v = String(u || "").trim();
+  // "facebook.com/you" or "www.site.be": people often leave out https://
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(v)) v = `https://${v}`;
   if (/^(https?:|mailto:|tel:)/i.test(v) || v === "#" || /^\{\{[a-z_]+(\|[^}]*)?\}\}$/i.test(v)) return attr(v);
   return "#";
 };
