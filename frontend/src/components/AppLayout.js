@@ -6,6 +6,7 @@ import api, { formatApiErrorDetail, API } from "@/lib/api";
 import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import McpChatHead from "@/components/McpChatHead";
+import SupportCenter, { HelpButton } from "@/components/SupportCenter";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { startTour } from "@/lib/useTour";
 import { useTheme, nextChange, formatTime } from "@/lib/theme";
@@ -476,10 +477,7 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
             )}
           </div>
           <div className="flex-shrink-0 ml-auto flex items-center gap-2.5">
-            <button data-testid="help-tour-btn" onClick={() => { if (!startTour(location.pathname)) toast.info("No tour for this page yet."); }}
-              className="h-12 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-all hover:scale-105">
-              Help
-            </button>
+            <HelpButton />
             <button data-testid="global-search-btn" onClick={() => setSearchOpen(true)} title="Search (⌘K)" aria-label="Search"
               className="w-12 h-12 rounded-full bg-white clara-soft flex items-center justify-center transition-all hover:scale-105">
               <MagnifyingGlass className="w-[18px] h-[18px] text-slate-500" weight="regular" />
@@ -503,6 +501,7 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       </div>
 
       <McpChatHead />
+      <SupportCenter />
       <Dock />
     </div>
     </TooltipProvider>

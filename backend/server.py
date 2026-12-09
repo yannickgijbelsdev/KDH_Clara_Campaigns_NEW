@@ -2010,6 +2010,9 @@ api.include_router(mcp_router)
 # QR codes from Clara's content library, followed through their API link.
 from qr_tracking import qr_router  # noqa: E402
 api.include_router(qr_router)
+# Help → Koodh Support: tickets go to Clara's support queue.
+from support import support_router  # noqa: E402
+api.include_router(support_router)
 app.include_router(api)
 
 app.add_middleware(
