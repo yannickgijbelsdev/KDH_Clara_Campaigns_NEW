@@ -1996,7 +1996,11 @@ async def browser_protection(request: Request, call_next):
         if origin and origin not in _CORS_ORIGINS and not request.url.path.startswith(_PUBLIC_WRITE_PREFIXES) and not token_only:
             return FastResponse(content='{"detail":"Cross-site request refused"}', status_code=403, media_type="application/json")
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        # Screen recordings for Koodh Support may be larger; that route caps them itself.
+        limit = MAX_BODY_BYTES
+        if request.method == "POST" and request.url.path.startswith("/api/support/tickets/") and request.url.path.endswith("/files"):
+            limit = 52 * 1024 * 1024
+        if length and length.isdigit() and int(length) > limit:
             return FastResponse(content='{"detail":"Request too large"}', status_code=413, media_type="application/json")
     response = await call_next(request)
     for k, v in _SECURITY_HEADERS.items():

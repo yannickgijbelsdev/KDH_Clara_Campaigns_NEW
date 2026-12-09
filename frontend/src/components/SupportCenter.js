@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
-import { ChevronRight, Loader2, Send, X } from "lucide-react";
+import { ChevronRight, Loader2, Paperclip, Send, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { startTour } from "@/lib/useTour";
 import { getTheme } from "@/lib/theme";
@@ -33,6 +33,96 @@ function timeAgo(iso) {
 /** Open the panel from anywhere (for example the Help menu or an error toast). */
 export function openSupport(detail = {}) {
   window.dispatchEvent(new CustomEvent("clara-support", { detail }));
+}
+
+// ── Screen recording (same as Clara's) ───────────────────────────────────
+
+const MAX_SECONDS = 300;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+function useRecorder() {
+  const [state, setState] = useState("idle"); // idle | recording | done
+  const [seconds, setSeconds] = useState(0);
+  const [blob, setBlob] = useState(null);
+  const rec = useRef(null);
+  const timer = useRef(null);
+
+  const stop = useCallback(() => {
+    if (rec.current && rec.current.state !== "inactive") rec.current.stop();
+  }, []);
+
+  const start = useCallback(async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) {
+      toast.error("This browser cannot record the screen");
+      return false;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: "browser", frameRate: 15 },
+        audio: false,
+        preferCurrentTab: true,
+        selfBrowserSurface: "include",
+        surfaceSwitching: "exclude",
+      });
+    } catch {
+      return false; // the share dialog was closed
+    }
+    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find((t) => window.MediaRecorder.isTypeSupported?.(t));
+    const chunks = [];
+    const r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1_000_000 });
+    r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    r.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(timer.current);
+      setBlob(new Blob(chunks, { type: (type || "video/webm").split(";")[0] }));
+      setState("done");
+    };
+    stream.getVideoTracks()[0].addEventListener("ended", () => r.state !== "inactive" && r.stop());
+    rec.current = r;
+    r.start(1000);
+    setSeconds(0);
+    setBlob(null);
+    setState("recording");
+    timer.current = setInterval(() => setSeconds((s) => {
+      if (s + 1 >= MAX_SECONDS && r.state !== "inactive") r.stop();
+      return s + 1;
+    }), 1000);
+    return true;
+  }, []);
+
+  const discard = useCallback(() => { setBlob(null); setState("idle"); setSeconds(0); }, []);
+  return { state, seconds, blob, start, stop, discard };
+}
+
+async function uploadFile(ticketId, blob, kind, text) {
+  const form = new FormData();
+  const ext = kind === "recording" ? (blob.type.includes("mp4") ? "mp4" : "webm") : (blob.type.split("/")[1] || "png");
+  form.append("file", blob, `${kind}.${ext}`);
+  form.append("kind", kind);
+  form.append("text", text || "");
+  const { data } = await api.post(`/support/tickets/${ticketId}/files`, form, { timeout: 180000 });
+  return data;
+}
+
+/** Files come through our own server with the session cookie, so load them as blobs. */
+function Attachment({ ticketId, a }) {
+  const [url, setUrl] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let made = null;
+    api.get(`/support/tickets/${ticketId}/files/${a.id}`, { responseType: "blob" })
+      .then(({ data }) => { if (!alive) return; made = URL.createObjectURL(data); setUrl(made); })
+      .catch(() => alive && setFailed(true));
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [ticketId, a.id]);
+  const video = a.is_recording || (a.content_type || "").startsWith("video/");
+  if (failed) return <p className="mt-2 text-[11px] opacity-70">{video ? "The recording" : "The picture"} couldn't be loaded.</p>;
+  if (!url) return <div className={`mt-2 rounded-xl bg-black/10 animate-pulse ${video ? "h-32 w-56" : "h-24 w-32"}`} />;
+  return video
+    ? <video src={url} controls className="mt-2 rounded-xl max-h-48 w-full bg-black" data-testid="support-attachment-video" />
+    : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" className="mt-2 rounded-xl max-h-48" /></a>;
 }
 
 function Skeleton() {
@@ -95,13 +185,15 @@ function Home({ onNew, onOpen, onTour, status }) {
   );
 }
 
-function NewTicket({ onBack, onDone }) {
+function NewTicket({ onBack, onDone, recorder, onRecord }) {
   const { activeCompany } = useAuth();
   const location = useLocation();
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [steps, setSteps] = useState("");
   const [sending, setSending] = useState(false);
+  const videoUrl = useMemo(() => (recorder.blob ? URL.createObjectURL(recorder.blob) : null), [recorder.blob]);
+  useEffect(() => () => videoUrl && URL.revokeObjectURL(videoUrl), [videoUrl]);
 
   const send = async () => {
     if (subject.trim().length < 3 || description.trim().length < 3) {
@@ -119,6 +211,14 @@ function NewTicket({ onBack, onDone }) {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
       });
+      if (recorder.blob) {
+        try {
+          await uploadFile(data.id, recorder.blob, "recording", `Screen recording (${mmss(recorder.seconds)})`);
+        } catch (e) {
+          toast.error(formatApiErrorDetail(e.response?.data?.detail) || "The ticket was sent, but the recording could not be uploaded");
+        }
+        recorder.discard();
+      }
       toast.success("Sent to Koodh Support", { description: "You'll get the answer here and by email." });
       onDone(data.id);
     } catch (e) {
@@ -148,12 +248,28 @@ function NewTicket({ onBack, onDone }) {
           <textarea value={steps} onChange={(e) => setSteps(e.target.value)} rows={2} maxLength={4000}
             className={`${field} py-3 resize-none`} />
         </label>
+        {recorder.blob ? (
+          <div className="rounded-2xl border border-slate-200 overflow-hidden" data-testid="support-recording-preview">
+            <video src={videoUrl} controls className="w-full max-h-48 bg-black" />
+            <div className="flex items-center gap-3 px-4 py-2.5">
+              <span className="text-xs text-slate-700">Recording · {mmss(recorder.seconds)} · {(recorder.blob.size / 1048576).toFixed(1)} MB</span>
+              <button type="button" onClick={onRecord} className="ml-auto text-xs text-slate-600 hover:text-slate-900">Again</button>
+              <button type="button" onClick={recorder.discard} className="text-xs text-red-600 hover:text-red-700">Remove</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={onRecord} data-testid="support-record"
+            className="w-full rounded-2xl border border-dashed border-[#7380b6]/50 bg-[#7380b6]/5 hover:bg-[#7380b6]/10 px-4 py-4 text-left">
+            <span className="block text-sm font-medium text-slate-900">Record your screen</span>
+            <span className="block text-xs text-slate-500">Record this tab while you repeat the steps (up to 5 minutes)</span>
+          </button>
+        )}
         <p className="text-[11px] text-slate-500">Koodh Support also sees this page, your workspace and your browser, so they can help faster. No passwords or contacts are sent.</p>
       </div>
       <div className="px-6 py-4 border-t border-slate-100">
         <button type="button" onClick={send} disabled={sending} data-testid="support-send"
           className="w-full h-11 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60">
-          {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Send to Koodh Support
+          {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {sending && recorder.blob ? "Uploading the recording…" : "Send to Koodh Support"}
         </button>
       </div>
     </>
@@ -165,6 +281,7 @@ function TicketView({ id, onBack }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef(null);
+  const fileRef = useRef(null);
 
   const load = useCallback(() => api.get(`/support/tickets/${id}`).then(({ data }) => setTicket(data)).catch((e) => {
     toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Couldn't open this ticket");
@@ -182,6 +299,23 @@ function TicketView({ id, onBack }) {
       setText("");
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Couldn't send your reply");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const attach = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) { toast.error("Attach a picture (PNG, JPG, WebP or GIF)."); return; }
+    if (f.size > 5 * 1048576) { toast.error("That picture is too large (max 5 MB)."); return; }
+    setSending(true);
+    try {
+      setTicket(await uploadFile(id, f, "image", text.trim()));
+      setText("");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Couldn't add the picture");
     } finally {
       setSending(false);
     }
@@ -206,6 +340,7 @@ function TicketView({ id, onBack }) {
               <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${mine ? "bg-[#7380b6] text-white rounded-br-md" : "bg-slate-100 text-slate-900 rounded-bl-md"}`}>
                 {!mine && <p className="text-[11px] font-semibold text-[#5f6ca3] mb-0.5">{m.sender_name} · Koodh Support</p>}
                 <p className="text-[13.5px] whitespace-pre-wrap break-words">{m.text}</p>
+                {(m.attachments || []).map((a) => <Attachment key={a.id} ticketId={id} a={a} />)}
                 <p className={`mt-1 text-[10px] ${mine ? "text-white/70" : "text-slate-400"}`}>{timeAgo(m.created_at)}</p>
               </div>
             </div>
@@ -217,6 +352,11 @@ function TicketView({ id, onBack }) {
         <p className="px-6 py-4 border-t border-slate-100 text-xs text-slate-500">This ticket is closed. Open a new one if you still need help.</p>
       ) : (
         <div className="px-4 py-3 border-t border-slate-100 flex items-end gap-2">
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={sending} title="Attach a picture" aria-label="Attach a picture"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 shrink-0" data-testid="support-attach">
+            <Paperclip className="w-4 h-4" />
+          </button>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={attach} />
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Write a reply…" data-testid="support-reply"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             className="flex-1 min-h-10 max-h-32 px-4 py-2.5 rounded-2xl border border-slate-200 text-sm resize-none" />
@@ -254,6 +394,17 @@ export default function SupportCenter() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ name: "home" });
   const [status, setStatus] = useState(null);
+  const recorder = useRecorder();
+
+  const record = async () => {
+    setOpen(false);
+    const ok = await recorder.start();
+    if (!ok) setOpen(true);
+  };
+
+  useEffect(() => {
+    if (recorder.state === "done") { setView((v) => (v.name === "new" ? v : { name: "new" })); setOpen(true); }
+  }, [recorder.state]);
 
   useEffect(() => {
     const onOpen = (e) => {
@@ -276,6 +427,20 @@ export default function SupportCenter() {
   };
 
   return createPortal(
+    <>
+    <AnimatePresence>
+      {recorder.state === "recording" && (
+        <motion.div initial={{ x: "-50%", y: 30, opacity: 0 }} animate={{ x: "-50%", y: 0, opacity: 1 }} exit={{ x: "-50%", y: 30, opacity: 0 }}
+          className="fixed z-[170] bottom-6 left-1/2 flex items-center gap-3 pl-4 pr-2 py-2 rounded-full bg-[#18181b] text-white shadow-2xl"
+          data-testid="recording-bar">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+          <span className="text-sm font-medium tabular-nums">{mmss(recorder.seconds)}</span>
+          <span className="text-xs text-white/60 hidden sm:inline">Recording — repeat the steps that go wrong</span>
+          <button type="button" onClick={recorder.stop} data-testid="recording-stop"
+            className="h-9 px-4 rounded-full bg-[#ffffff] text-[#18181b] text-sm font-medium">Stop</button>
+        </motion.div>
+      )}
+    </AnimatePresence>
     <AnimatePresence>
       {open && (
         <>
@@ -293,12 +458,13 @@ export default function SupportCenter() {
                 className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
             {view.name === "home" && <Home status={status} onTour={tour} onNew={() => setView({ name: "new" })} onOpen={(id) => setView({ name: "ticket", id })} />}
-            {view.name === "new" && <NewTicket onBack={() => setView({ name: "home" })} onDone={(id) => setView({ name: "ticket", id })} />}
+            {view.name === "new" && <NewTicket recorder={recorder} onRecord={record} onBack={() => setView({ name: "home" })} onDone={(id) => setView({ name: "ticket", id })} />}
             {view.name === "ticket" && <TicketView id={view.id} onBack={() => setView({ name: "home" })} />}
           </motion.aside>
         </>
       )}
-    </AnimatePresence>,
+    </AnimatePresence>
+    </>,
     document.body,
   );
 }
