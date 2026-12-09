@@ -1538,6 +1538,26 @@ async def send_campaign(campaign_id: str, data: SendInput, s=Depends(scope)):
     return res
 
 
+@api.get("/sending")
+async def sending_now(s=Depends(scope)):
+    """Newsletters going out right now in this workspace (and those that finished in the last 10 minutes)."""
+    since = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    rows = await db.campaigns.find(
+        {"company_id": s["company_id"], "$or": [{"status": "sending"}, {"status": "sent", "sent_at": {"$gte": since}, "send_started_at": {"$exists": True}}]},
+        {"name": 1, "subject": 1, "status": 1, "send_total": 1, "send_started_at": 1, "sent_at": 1},
+    ).sort("send_started_at", -1).to_list(10)
+    out = []
+    for c in rows:
+        cid = str(c["_id"])
+        q = {"campaign_id": cid, "company_id": s["company_id"]}
+        sent = await db.deliveries.count_documents({**q, "status": "sent"})
+        failed = await db.deliveries.count_documents({**q, "status": "failed"})
+        out.append({"id": cid, "name": c.get("name"), "subject": c.get("subject"), "status": c.get("status"),
+                    "total": c.get("send_total") or 0, "sent": sent, "failed": failed,
+                    "started_at": c.get("send_started_at"), "finished_at": c.get("sent_at")})
+    return {"campaigns": out}
+
+
 def _mask_email(e: str) -> str:
     name, _, domain = (e or "").partition("@")
     return f"{name[:1]}•••@{domain}" if domain else "•••"

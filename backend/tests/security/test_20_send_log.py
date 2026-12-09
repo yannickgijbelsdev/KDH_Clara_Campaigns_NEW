@@ -45,3 +45,24 @@ def test_send_log_follows_the_send_and_hides_addresses_from_viewers(client, db, 
     e3, p3, s3 = make_user()
     login(e3, p3, s3)
     assert client.get(f"/api/campaigns/{camp['id']}/send-log", headers={"Origin": FRONT, "X-Company-Id": ws}).status_code == 404
+
+
+def test_sending_now_lists_running_and_just_finished_sends_of_this_workspace_only(client, db, make_user, login):
+    email, pw, secret = make_user()
+    login(email, pw, secret)
+    ws = str(asyncio.run(db.companies.find_one({"owner_id": _uid(db, email)}))["_id"])
+    h = {"Origin": FRONT, "X-Company-Id": ws}
+    assert client.get("/api/sending", headers=h).json() == {"campaigns": []}
+    client.post("/api/contacts", json={"email": "one@example.com"}, headers=h)
+    camp = client.post("/api/campaigns", json={"name": "Dec", "subject": "Hi", "html": "<p>x</p>"}, headers=h).json()
+    client.post(f"/api/campaigns/{camp['id']}/send", json={}, headers=h)
+    for _ in range(50):
+        rows = client.get("/api/sending", headers=h).json()["campaigns"]
+        if rows and rows[0]["status"] == "sent":
+            break
+        time.sleep(0.1)
+    assert rows[0]["id"] == camp["id"] and rows[0]["total"] == 1 and rows[0]["sent"] + rows[0]["failed"] == 1
+    client.cookies.clear()
+    e2, p2, s2 = make_user()
+    login(e2, p2, s2)
+    assert client.get("/api/sending", headers={"Origin": FRONT}).json() == {"campaigns": []}

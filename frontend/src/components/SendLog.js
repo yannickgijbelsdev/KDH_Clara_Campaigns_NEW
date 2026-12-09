@@ -37,7 +37,7 @@ function StatusIcon({ status }) {
   );
 }
 
-export default function SendLog({ campaignId, onFinished }) {
+export default function SendLog({ campaignId, onFinished, compact = false }) {
   const [log, setLog] = useState(null);
   const [all, setAll] = useState(false);
   const wasSending = useRef(false);
@@ -69,7 +69,7 @@ export default function SendLog({ campaignId, onFinished }) {
   const shown = all || sending ? log.entries : log.entries.slice(0, 8);
 
   return (
-    <section className="rounded-[28px] bg-white clara-soft p-6 mb-5" data-testid="send-log">
+    <section className={compact ? "" : "rounded-[28px] bg-white clara-soft p-6 mb-5"} data-testid="send-log">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -98,12 +98,12 @@ export default function SendLog({ campaignId, onFinished }) {
       <div className="mt-1 text-[11px] text-slate-400 text-right tabular-nums">{pct}%</div>
 
       <div className="mt-3 rounded-2xl border border-slate-100 overflow-hidden" data-testid="send-log-list">
-        <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
+        <div className={`${compact ? "max-h-[260px]" : "max-h-[360px]"} overflow-y-auto divide-y divide-slate-100`}>
           <AnimatePresence initial={false}>
             {shown.map((e) => (
               <motion.div key={e.id} layout initial={{ opacity: 0, y: -8, backgroundColor: "rgba(115,128,182,0.10)" }}
                 animate={{ opacity: 1, y: 0, backgroundColor: "rgba(115,128,182,0)" }} transition={{ duration: 0.5 }}
-                className="flex items-center gap-3 px-4 py-2.5" data-testid="send-log-row" data-status={e.status}>
+                className={`flex items-center gap-3 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`} data-testid="send-log-row" data-status={e.status}>
                 <StatusIcon status={e.status} />
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] text-slate-900 truncate">

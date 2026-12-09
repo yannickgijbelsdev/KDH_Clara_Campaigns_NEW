@@ -8,6 +8,7 @@ import Onboarding from "@/components/Onboarding";
 import McpChatHead from "@/components/McpChatHead";
 import SupportCenter, { HelpButton } from "@/components/SupportCenter";
 import Tour from "@/components/Tour";
+import { useSendingHead } from "@/components/SendingHead";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { startTour } from "@/lib/useTour";
 import { useTheme, nextChange, formatTime } from "@/lib/theme";
@@ -376,6 +377,7 @@ export function HeaderButton({ primary = false, icon: Icon, children, className 
 
 export default function AppLayout({ children, title, subtitle, actions, wide }) {
   const { user, can } = useAuth();
+  const sendingHead = useSendingHead();
   const navigate = useNavigate();
   const location = useLocation();
   const [smtp, setSmtp] = useState(null);
@@ -505,7 +507,8 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
         data-testid="setup-notices">
         <AnimatePresence initial={false}>{notices}</AnimatePresence>
       </div>
-      <McpChatHead />
+      <McpChatHead extraHeads={sendingHead.head} />
+      {sendingHead.panel}
       <SupportCenter />
       <Tour />
       <Dock />

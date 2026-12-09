@@ -1471,6 +1471,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
         return;
       }
       const { data } = await api.post(`/campaigns/${campaignId}/send`, target);
+      window.dispatchEvent(new Event("clara-sending"));
       setProgress(true);
       const mode = data.mode;
       setTimeout(() => toast.success(`Sending to ${data.recipients} recipient(s)${mode === "simulation" ? " (simulation)" : ""}`, { description: "Follow it live on the next page." }), 100);

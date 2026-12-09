@@ -229,13 +229,13 @@ export function useMcpHead() {
 }
 
 /** For layouts without team chat: the MCP head alone, where the chat heads would be. */
-export default function McpChatHead() {
+export default function McpChatHead({ extraHeads = null }) {
   const { enabled, head, overlays } = useMcpHead();
-  if (!enabled) return overlays;
+  // Bottom to top: the AI connector head, then any other heads (like newsletters going out).
   return (
     <>
       <div className="fixed z-[74] right-[28px] flex flex-col-reverse items-center gap-3" style={{ bottom: '96px' }} data-testid="mcp-head-stack">
-        <AnimatePresence initial={false}>{head}</AnimatePresence>
+        <AnimatePresence initial={false}>{enabled ? head : null}{extraHeads}</AnimatePresence>
       </div>
       {overlays}
     </>
