@@ -138,12 +138,21 @@ class Block(BaseModel):
     props: dict = {}
 
 
+class EmailStyle(BaseModel):
+    """Whole-email look from the Builder's Style tab (the HTML itself is built in the browser)."""
+    bg: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$")
+    card: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$")
+    font: Optional[str] = Field(default=None, pattern=r"^(system|helvetica|georgia|verdana)$")
+    radius: Optional[int] = Field(default=None, ge=0, le=32)
+
+
 class CampaignInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     subject: str = Field(default="", max_length=300)
     preheader: Optional[str] = Field(default="", max_length=500)
     blocks: List[Block] = Field(default_factory=list, max_length=500)
     html: str = Field(default="", max_length=2_000_000)
+    style: EmailStyle = Field(default_factory=EmailStyle)
 
 
 class CompanyInput(BaseModel):

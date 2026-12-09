@@ -1,14 +1,16 @@
-import { useEffect, useState, useMemo, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import AppLayout from "@/components/AppLayout";
 import api, { formatApiErrorDetail, API } from "@/lib/api";
-import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS } from "@/lib/emailHtml";
+import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS, FONTS, STYLE_DEFAULTS, videoThumb } from "@/lib/emailHtml";
 import { companyLogoUrl } from "@/pages/Branding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
 import { toast } from "sonner";
 import { safeHtml } from "@/lib/safeHtml";
-import { Type, AlignLeft, Image as ImageIcon, MousePointer, Minus, Space, Images, Share2, Save, Send, Trash2, ArrowUp, ArrowDown, Loader2, X, Upload } from "lucide-react";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { Trash2, ArrowUp, ArrowDown, Loader2, X, Copy, GripVertical, Undo2, Redo2, Plus, ChevronDown } from "lucide-react";
 
 const MERGE_TAGS = [
   { key: "first_name", label: "First name" },
@@ -17,28 +19,65 @@ const MERGE_TAGS = [
   { key: "email", label: "Email" },
 ];
 
+// What you can add, grouped the way people think about an email.
 const PALETTE = [
-  { type: "logo", label: "Logo", icon: Images },
-  { type: "title", label: "Title", icon: Type },
-  { type: "text", label: "Text block", icon: AlignLeft },
-  { type: "image", label: "Image", icon: ImageIcon },
-  { type: "button", label: "Button", icon: MousePointer },
-  { type: "social", label: "Social", icon: Share2 },
-  { type: "divider", label: "Divider", icon: Minus },
-  { type: "spacer", label: "Spacer", icon: Space },
+  { group: "Text", items: [
+    { type: "title", label: "Heading", hint: "A title or section header" },
+    { type: "text", label: "Text", hint: "Paragraphs, lists and links" },
+    { type: "quote", label: "Quote", hint: "A highlighted quote or review" },
+  ] },
+  { group: "Media", items: [
+    { type: "image", label: "Image", hint: "A photo or banner" },
+    { type: "imagetext", label: "Image + text", hint: "Side by side, stacks on phones" },
+    { type: "video", label: "Video", hint: "YouTube link with thumbnail" },
+  ] },
+  { group: "Actions", items: [
+    { type: "button", label: "Button", hint: "One clear call to action" },
+    { type: "social", label: "Social links", hint: "Your social profiles" },
+  ] },
+  { group: "Layout", items: [
+    { type: "logo", label: "Logo", hint: "Your brand on top" },
+    { type: "divider", label: "Divider", hint: "A thin line" },
+    { type: "spacer", label: "Space", hint: "Room between blocks" },
+    { type: "html", label: "HTML", hint: "Your own code" },
+  ] },
 ];
+const LABEL = Object.fromEntries(PALETTE.flatMap((g) => g.items.map((i) => [i.type, i.label])));
 
 const uid = () => Math.random().toString(36).slice(2, 9);
+const plain = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+function blockSummary(b) {
+  const p = b.props || {};
+  switch (b.type) {
+    case "title": case "quote": case "button": return plain(p.text);
+    case "text": return plain(p.text);
+    case "imagetext": return plain(p.title);
+    case "logo": return p.src ? (p.link ? `Links to ${p.link}` : "Your logo") : "No logo yet";
+    case "image": return p.alt || p.caption || (p.src ? "Image" : "No image yet");
+    case "video": return p.url || "No link yet";
+    case "spacer": return `${p.height || 24}px`;
+    case "social": return (p.items || []).filter((i) => i.enabled).map((i) => i.key).join(", ") || "No networks";
+    default: return "";
+  }
+}
+
+const isTyping = (el) => !!el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
+const DT_NEW = "application/x-cc-new";
+const DT_MOVE = "application/x-cc-move";
 
 export default function Builder() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const isNew = !id || id === "new";
 
   const [meta, setMeta] = useState({ name: "New newsletter", subject: "", preheader: "" });
-  const [blocks, setBlocks] = useState([]);
+  const [style, setStyle] = useState({ ...STYLE_DEFAULTS });
+  const [blocks, setBlocksRaw] = useState([]);
   const [selected, setSelected] = useState(null);
   const [mode, setMode] = useState("visual");
+  const [device, setDevice] = useState("desktop");
+  const [leftTab, setLeftTab] = useState("blocks");
   const [rawHtml, setRawHtml] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [showSend, setShowSend] = useState(false);
@@ -46,66 +85,107 @@ export default function Builder() {
   const [campaignId, setCampaignId] = useState(isNew ? null : id);
   const [createProgress, setCreateProgress] = useState(false);
   const [branding, setBranding] = useState(null);
+  const [fromName, setFromName] = useState("");
   const [autoStatus, setAutoStatus] = useState(""); // "" | "saving" | "saved"
+  const [loaded, setLoaded] = useState(isNew);
+  const [drag, setDrag] = useState(null); // { kind: "new"|"move", type|id }
+  const [dropAt, setDropAt] = useState(null);
   const hydrated = useRef(false);
+
+  // ── Undo / redo ────────────────────────────────────────────────────────
+  const past = useRef([]);
+  const future = useRef([]);
+  const lastPush = useRef(0);
+  const [, force] = useState(0);
+  const setBlocks = useCallback((next, { coalesce = false } = {}) => {
+    setBlocksRaw((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      if (value === prev) return prev;
+      const now = Date.now();
+      if (!(coalesce && now - lastPush.current < 800)) {
+        past.current = [...past.current.slice(-79), prev];
+      }
+      lastPush.current = now;
+      future.current = [];
+      return value;
+    });
+    force((n) => n + 1);
+  }, []);
+  const undo = useCallback(() => {
+    if (!past.current.length) return;
+    setBlocksRaw((cur) => {
+      const prev = past.current[past.current.length - 1];
+      past.current = past.current.slice(0, -1);
+      future.current = [cur, ...future.current];
+      return prev;
+    });
+    lastPush.current = 0;
+    force((n) => n + 1);
+  }, []);
+  const redo = useCallback(() => {
+    if (!future.current.length) return;
+    setBlocksRaw((cur) => {
+      const [next, ...rest] = future.current;
+      future.current = rest;
+      past.current = [...past.current, cur];
+      return next;
+    });
+    lastPush.current = 0;
+    force((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     api.get("/company/branding").then((r) => setBranding(r.data)).catch(() => {});
+    api.get("/company/smtp").then((r) => setFromName(r.data?.from_name || "")).catch(() => {});
   }, []);
 
   // Pre-apply company branding to block defaults (user can still change it).
   const brandDefaults = (type) => {
-    const d = { ...BLOCK_DEFAULTS[type] };
-    if (type === "social") d.items = (BLOCK_DEFAULTS.social.items || []).map((i) => ({ ...i }));
+    const d = JSON.parse(JSON.stringify(BLOCK_DEFAULTS[type] || {}));
     if (!branding) return d;
+    const primary = branding.brand_primary;
     if (type === "logo") {
       const l = companyLogoUrl(branding);
       if (l) d.src = l;
       if (branding.website) d.link = branding.website;
     }
-    if (type === "button" && branding.brand_primary) d.bg = branding.brand_primary;
-    if (type === "social" && branding.brand_primary) d.bg = branding.brand_primary;
+    if (["button", "social", "imagetext"].includes(type) && primary) d.bg = primary;
+    if (["quote", "video"].includes(type) && primary) d.accent = primary;
     if (type === "title" && branding.brand_accent) d.color = branding.brand_accent;
     return d;
   };
-
-  // For a brand-new empty newsletter, start it with the company logo on top.
-  useEffect(() => {
-    if (isNew && branding && blocks.length === 0 && companyLogoUrl(branding)) {
-      setBlocks([{ id: uid(), type: "logo", props: brandDefaults("logo") }]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branding]);
+  const makeBlock = (type, props) => ({ id: uid(), type, props: { ...brandDefaults(type), ...(props || {}) } });
 
   useEffect(() => {
     if (!isNew) {
       api.get(`/campaigns/${id}`).then((r) => {
         setMeta({ name: r.data.name, subject: r.data.subject || "", preheader: r.data.preheader || "" });
-        setBlocks(r.data.blocks || []);
+        setStyle({ ...STYLE_DEFAULTS, ...(r.data.style || {}) });
+        setBlocksRaw(r.data.blocks || []);
         setRawHtml(r.data.html || "");
+        if ((r.data.html || "") && !(r.data.blocks || []).length) setMode("html");
+        setLoaded(true);
         setTimeout(() => { hydrated.current = true; }, 200);
-      }).catch(() => toast.error("Campaign not found"));
+      }).catch(() => { toast.error("Newsletter not found"); setLoaded(true); });
     } else {
       const t = setTimeout(() => { hydrated.current = true; }, 900);
       return () => clearTimeout(t);
     }
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const buildHtml = () => (mode === "html" ? rawHtml : generateHtml(blocks));
+  const html = useMemo(
+    () => (mode === "html" ? rawHtml : generateHtml(blocks, { style, preheader: meta.preheader })),
+    [blocks, mode, rawHtml, style, meta.preheader],
+  );
+  const payload = () => ({ ...meta, style, blocks, html });
 
-  const autosave = async () => {
-    const payload = { ...meta, blocks, html: buildHtml() };
-    try {
-      if (campaignId) {
-        await api.put(`/campaigns/${campaignId}`, payload);
-      } else {
-        const { data } = await api.post("/campaigns", payload);
-        setCampaignId(data.id);
-        window.history.replaceState(null, "", `/campaigns/${data.id}`);
-      }
-      setAutoStatus("saved");
-    } catch {
-      setAutoStatus("");
+  const persist = async () => {
+    if (campaignId) {
+      await api.put(`/campaigns/${campaignId}`, payload());
+    } else {
+      const { data } = await api.post("/campaigns", payload());
+      setCampaignId(data.id);
+      window.history.replaceState(null, "", `/campaigns/${data.id}`);
     }
   };
 
@@ -113,47 +193,117 @@ export default function Builder() {
   useEffect(() => {
     if (!hydrated.current) return;
     setAutoStatus("saving");
-    const t = setTimeout(() => { autosave(); }, 1200);
+    const t = setTimeout(() => { persist().then(() => setAutoStatus("saved")).catch(() => setAutoStatus("")); }, 1200);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meta, blocks, rawHtml, mode]);
-
-  const html = useMemo(() => (mode === "html" ? rawHtml : generateHtml(blocks)), [blocks, mode, rawHtml]);
+  }, [meta, blocks, rawHtml, mode, style]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const footerLogo = companyLogoUrl(branding) || (branding?.has_logo && branding?.id ? `${API}/company/${branding.id}/logo` : null);
   const footerPreview = useMemo(() => footerHtml(branding, { logoUrl: footerLogo }), [branding, footerLogo]);
 
-  const addBlock = (type) => {
-    const b = { id: uid(), type, props: { ...brandDefaults(type) } };
-    setBlocks([...blocks, b]);
+  // ── Block actions ──────────────────────────────────────────────────────
+  const insertAt = (type, index) => {
+    const b = makeBlock(type);
+    setBlocks((arr) => { const n = [...arr]; n.splice(index ?? n.length, 0, b); return n; });
     setSelected(b.id);
   };
-  const updateProp = (key, value) => {
-    setBlocks(blocks.map((b) => (b.id === selected ? { ...b, props: { ...b.props, [key]: value } } : b)));
+  const moveTo = (bid, index) => {
+    setBlocks((arr) => {
+      const from = arr.findIndex((b) => b.id === bid);
+      if (from < 0) return arr;
+      const to = index > from ? index - 1 : index;
+      if (to === from) return arr;
+      const n = [...arr];
+      const [b] = n.splice(from, 1);
+      n.splice(to, 0, b);
+      return n;
+    });
+  };
+  const move = (bid, dir) => {
+    const i = blocks.findIndex((b) => b.id === bid);
+    const ni = i + dir;
+    if (i < 0 || ni < 0 || ni >= blocks.length) return;
+    moveTo(bid, dir > 0 ? ni + 1 : ni);
+  };
+  const duplicate = (bid) => {
+    const i = blocks.findIndex((b) => b.id === bid);
+    if (i < 0) return;
+    const copy = { ...JSON.parse(JSON.stringify(blocks[i])), id: uid() };
+    setBlocks((arr) => { const n = [...arr]; n.splice(i + 1, 0, copy); return n; });
+    setSelected(copy.id);
   };
   const removeBlock = (bid) => {
-    setBlocks(blocks.filter((b) => b.id !== bid));
+    setBlocks((arr) => arr.filter((b) => b.id !== bid));
     if (selected === bid) setSelected(null);
+    toast("Block removed", { action: { label: "Undo", onClick: undo } });
   };
-  const move = (idx, dir) => {
-    const ni = idx + dir;
-    if (ni < 0 || ni >= blocks.length) return;
-    const arr = [...blocks];
-    [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
-    setBlocks(arr);
+  const updateProps = (bid, patch) => {
+    setBlocks((arr) => arr.map((b) => (b.id === bid ? { ...b, props: { ...b.props, ...patch } } : b)), { coalesce: true });
   };
+
+  const startWith = (layout) => {
+    const sets = {
+      blank: [],
+      announcement: [["logo"], ["image"], ["title", { text: "Big news from us" }], ["text", { text: "<p>Hi {{first_name|there}},</p><p>Tell your readers what changed and why it matters to them.</p>" }], ["button", { text: "Find out more" }], ["social"]],
+      newsletter: [["logo"], ["title", { text: "This month at a glance" }], ["text", { text: "<p>Hi {{first_name|there}}, here's what we've been up to.</p>" }], ["imagetext", { title: "First story" }], ["divider"], ["imagetext", { title: "Second story", imageRight: true }], ["quote"], ["button", { text: "Read all news" }], ["social"]],
+      promotion: [["logo"], ["title", { text: "20% off this week", level: "h1", align: "center" }], ["text", { text: "<p style=\"text-align:center\">Only until Sunday. Use the code at checkout.</p>", align: "center" }], ["image"], ["button", { text: "Shop now", full: true }], ["spacer"], ["social"]],
+    };
+    const list = (sets[layout] || []).filter(([t]) => t !== "logo" || companyLogoUrl(branding));
+    setBlocks(list.map(([t, props]) => makeBlock(t, props)));
+    setSelected(null);
+  };
+
+  // ── Drag & drop ────────────────────────────────────────────────────────
+  const onDragStartNew = (e, type) => {
+    e.dataTransfer.setData(DT_NEW, type);
+    e.dataTransfer.effectAllowed = "copy";
+    setDrag({ kind: "new", type });
+  };
+  const onDragStartMove = (e, bid) => {
+    e.dataTransfer.setData(DT_MOVE, bid);
+    e.dataTransfer.effectAllowed = "move";
+    setDrag({ kind: "move", id: bid });
+  };
+  const endDrag = () => { setDrag(null); setDropAt(null); };
+  const overBlock = (e, index) => {
+    if (!drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    setDropAt(e.clientY < r.top + r.height / 2 ? index : index + 1);
+  };
+  const doDrop = (e, fallbackIndex) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const index = dropAt ?? fallbackIndex ?? blocks.length;
+    const type = e.dataTransfer.getData(DT_NEW);
+    const bid = e.dataTransfer.getData(DT_MOVE);
+    if (type) insertAt(type, index);
+    else if (bid) moveTo(bid, index);
+    endDrag();
+  };
+
+  // ── Keyboard ───────────────────────────────────────────────────────────
+  useEffect(() => {
+    const onKey = (e) => {
+      if (mode !== "visual" || showPreview || showSend) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z" && !isTyping(document.activeElement)) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+      if (mod && e.key.toLowerCase() === "y" && !isTyping(document.activeElement)) { e.preventDefault(); redo(); return; }
+      if (!selected || isTyping(document.activeElement)) return;
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeBlock(selected); }
+      else if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); duplicate(selected); }
+      else if (e.key === "Escape") setSelected(null);
+      else if (e.altKey && e.key === "ArrowUp") { e.preventDefault(); move(selected, -1); }
+      else if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); move(selected, 1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const save = async () => {
     setSaving(true);
-    const payload = { ...meta, blocks, html: buildHtml() };
     try {
-      if (campaignId) {
-        await api.put(`/campaigns/${campaignId}`, payload);
-      } else {
-        const { data } = await api.post("/campaigns", payload);
-        setCampaignId(data.id);
-        window.history.replaceState(null, "", `/campaigns/${data.id}`);
-      }
+      await persist();
       toast.success("Saved");
       return true;
     } catch (err) {
@@ -163,128 +313,222 @@ export default function Builder() {
       setSaving(false);
     }
   };
-
-  const sel = blocks.find((b) => b.id === selected);
-
   const saveManual = async () => {
     const wasNew = !campaignId;
     const ok = await save();
     if (ok && wasNew) setCreateProgress(true);
   };
+  const toHtml = async () => {
+    if (!(await confirm({ title: "Switch to HTML?", message: "You'll edit the code of this newsletter directly. You can switch back, but changes made in HTML stay in HTML.", confirmText: "Switch to HTML", danger: false }))) return;
+    setRawHtml(generateHtml(blocks, { style, preheader: meta.preheader }));
+    setMode("html");
+  };
+  const toVisual = async () => {
+    if (rawHtml && rawHtml !== generateHtml(blocks, { style, preheader: meta.preheader })
+      && !(await confirm({ title: "Back to the visual editor?", message: "Changes you made in HTML will be replaced by the blocks.", confirmText: "Use the blocks" }))) return;
+    setMode("visual");
+  };
+
+  const sel = blocks.find((b) => b.id === selected);
+  const subjectLen = meta.subject.length;
+
+  const seg = (on) => `h-8 px-3.5 text-xs font-medium rounded-full transition-colors ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`;
+  const iconBtn = "w-9 h-9 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent transition-colors";
 
   return (
-    <AppLayout title={isNew ? "New newsletter" : "Edit newsletter"}>
-      {/* toolbar */}
-      <div className="bg-white rounded-[22px] clara-soft p-4 mb-5 flex flex-wrap items-center gap-3">
-        <input data-testid="campaign-name-input" value={meta.name}
+    <AppLayout>
+      {/* ── Top bar ── */}
+      <div className="bg-white rounded-[22px] clara-soft px-4 py-3 mb-4 flex flex-wrap items-center gap-2" data-testid="builder-toolbar">
+        <Link to="/campaigns" className="text-sm text-slate-500 hover:text-slate-900 px-2">Newsletters</Link>
+        <span className="text-slate-300">/</span>
+        <input data-testid="campaign-name-input" value={meta.name} aria-label="Newsletter name"
           onChange={(e) => setMeta({ ...meta, name: e.target.value })}
-          className="bg-transparent text-[15px] font-semibold text-slate-900 border-0 border-b border-transparent hover:border-slate-200 focus:border-rose-500 outline-none px-1 py-0.5 min-w-[180px]" />
-        <input data-testid="campaign-subject-input" value={meta.subject} placeholder="Email subject…"
-          onChange={(e) => setMeta({ ...meta, subject: e.target.value })}
-          className="flex-1 min-w-[200px] text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none" />
-        <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1">
-          <button data-testid="mode-visual" onClick={() => setMode("visual")}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${mode === "visual" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>Visual</button>
-          <button data-testid="mode-html" onClick={() => { setRawHtml(generateHtml(blocks)); setMode("html"); }}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors flex items-center gap-1 ${mode === "html" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>
-            HTML</button>
+          className="bg-transparent text-[15px] font-semibold text-slate-900 border-0 rounded-lg hover:bg-slate-50 focus:bg-slate-50 outline-none px-2 py-1 min-w-[160px] max-w-[300px]" />
+        <span data-testid="autosave-status" className="text-xs text-slate-400 min-w-[70px]">
+          {autoStatus === "saving" ? "Saving…" : autoStatus === "saved" ? "All changes saved" : ""}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {mode === "visual" && (
+            <div className="flex items-center">
+              <button type="button" onClick={undo} disabled={!past.current.length} className={iconBtn} title="Undo (Ctrl/⌘ Z)" aria-label="Undo" data-testid="undo-btn"><Undo2 className="w-4 h-4" /></button>
+              <button type="button" onClick={redo} disabled={!future.current.length} className={iconBtn} title="Redo (Ctrl/⌘ ⇧ Z)" aria-label="Redo" data-testid="redo-btn"><Redo2 className="w-4 h-4" /></button>
+            </div>
+          )}
+          <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1">
+            <button type="button" onClick={() => setDevice("desktop")} className={seg(device === "desktop")} data-testid="device-desktop">Desktop</button>
+            <button type="button" onClick={() => setDevice("mobile")} className={seg(device === "mobile")} data-testid="device-mobile">Phone</button>
+          </div>
+          <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1">
+            <button type="button" data-testid="mode-visual" onClick={() => mode !== "visual" && toVisual()} className={seg(mode === "visual")}>Visual</button>
+            <button type="button" data-testid="mode-html" onClick={() => mode !== "html" && toHtml()} className={seg(mode === "html")}>HTML</button>
+          </div>
+          <button type="button" data-testid="preview-btn" onClick={() => setShowPreview(true)}
+            className="h-10 px-4 text-sm border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">Preview</button>
+          <button type="button" data-testid="save-btn" onClick={saveManual} disabled={saving}
+            className="h-10 px-4 inline-flex items-center gap-1.5 text-sm border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
+          <button type="button" data-testid="send-btn" onClick={async () => { if (await save()) setShowSend(true); }}
+            className="h-10 px-5 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
+            Send</button>
         </div>
-        <button data-testid="preview-btn" onClick={() => setShowPreview(true)}
-          className="inline-flex items-center gap-1.5 text-sm px-3 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
-          Preview</button>
-        <button data-testid="save-btn" onClick={saveManual} disabled={saving}
-          className="inline-flex items-center gap-1.5 text-sm px-3 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
-        <button data-testid="send-btn" onClick={async () => { if (await save()) setShowSend(true); }}
-          className="inline-flex items-center gap-1.5 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
-          Send</button>
-        {autoStatus && (
-          <span data-testid="autosave-status" className="flex items-center gap-1.5 text-xs text-slate-400 ml-1">
-            {autoStatus === "saving"
-              ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</>
-              : <>Auto-saved</>}
+      </div>
+
+      {/* ── Inbox details ── */}
+      <div className="bg-white rounded-[22px] clara-soft p-4 mb-4 grid lg:grid-cols-[1fr_1fr_minmax(260px,0.9fr)] gap-4 items-start" data-testid="email-details">
+        <label className="block">
+          <span className="flex items-baseline justify-between text-[11px] font-medium text-slate-600 mb-1">
+            Subject <span className={subjectLen > 70 ? "text-amber-600" : "text-slate-400"}>{subjectLen}/70</span>
           </span>
-        )}
+          <input data-testid="campaign-subject-input" value={meta.subject} placeholder="What's this email about?" maxLength={300}
+            onChange={(e) => setMeta({ ...meta, subject: e.target.value })}
+            className="w-full h-10 text-sm border border-slate-200 rounded-xl px-3.5 outline-none focus:ring-2 focus:ring-[#7380b6]/40" />
+        </label>
+        <label className="block">
+          <span className="flex items-baseline justify-between text-[11px] font-medium text-slate-600 mb-1">
+            Preview text <span className="text-slate-400">shown after the subject in the inbox</span>
+          </span>
+          <input data-testid="campaign-preheader-input" value={meta.preheader} placeholder="A short teaser, about 40–90 characters" maxLength={200}
+            onChange={(e) => setMeta({ ...meta, preheader: e.target.value })}
+            className="w-full h-10 text-sm border border-slate-200 rounded-xl px-3.5 outline-none focus:ring-2 focus:ring-[#7380b6]/40" />
+        </label>
+        <div className="rounded-2xl bg-slate-50 px-4 py-2.5 min-w-0" data-testid="inbox-preview">
+          <div className="flex items-baseline gap-2">
+            <span className="text-[13px] font-semibold text-slate-900 truncate">{fromName || branding?.name || "Your company"}</span>
+            <span className="ml-auto text-[11px] text-slate-400 shrink-0">now</span>
+          </div>
+          <div className="text-[13px] text-slate-800 truncate">{meta.subject || <span className="text-slate-400">No subject yet</span>}</div>
+          <div className="text-[12px] text-slate-500 truncate">{meta.preheader || plain(blocks.find((b) => b.type === "text")?.props?.text) || "Preview text"}</div>
+        </div>
       </div>
 
       {mode === "html" ? (
-        <div className="grid lg:grid-cols-2 gap-5">
-          <textarea data-testid="html-editor" value={rawHtml} onChange={(e) => setRawHtml(e.target.value)}
-            className="font-mono text-xs bg-[#0B0D12] text-slate-100 rounded-xl p-4 min-h-[560px] outline-none resize-none" />
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <iframe title="preview" srcDoc={rawHtml} sandbox="" className="w-full h-[560px] border-0 bg-[#ffffff]" />
+        <div className="grid lg:grid-cols-2 gap-4">
+          <textarea data-testid="html-editor" value={rawHtml} onChange={(e) => setRawHtml(e.target.value)} spellCheck={false}
+            className="font-mono text-xs bg-[#0B0D12] text-slate-100 rounded-[22px] p-5 min-h-[640px] outline-none resize-none" />
+          <div className="bg-white rounded-[22px] clara-soft overflow-hidden flex justify-center p-3">
+            <iframe title="preview" srcDoc={rawHtml} sandbox="" className="h-[640px] border-0 bg-[#ffffff] rounded-xl transition-all" style={{ width: device === "mobile" ? 390 : "100%" }} />
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-12 gap-5">
-          {/* palette */}
-          <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-4">
-              <div className="text-[12px] font-semibold text-slate-500 mb-3">Blocks</div>
-              <div className="grid grid-cols-2 gap-2">
-                {PALETTE.map((p) => (
-                  <button key={p.type} data-testid={`add-block-${p.type}`} onClick={() => addBlock(p.type)}
-                    className="flex flex-col items-center gap-1.5 p-3 rounded-lg border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-colors">
-                    <p.icon className="h-5 w-5" />
-                    <span className="text-[11px] font-medium">{p.label}</span>
-                  </button>
+        <div className="grid grid-cols-12 gap-4 items-start">
+          {/* ── Left: blocks, layers, style ── */}
+          <aside className="col-span-12 lg:col-span-3 xl:col-span-3 lg:sticky lg:top-2">
+            <div className="bg-white rounded-[22px] clara-soft p-3 lg:max-h-[calc(100vh-190px)] flex flex-col">
+              <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1 mb-3" role="tablist">
+                {[["blocks", "Add"], ["layers", `Layers${blocks.length ? ` · ${blocks.length}` : ""}`], ["style", "Style"]].map(([k, l]) => (
+                  <button key={k} type="button" role="tab" aria-selected={leftTab === k} onClick={() => setLeftTab(k)} data-testid={`left-tab-${k}`}
+                    className={`flex-1 ${seg(leftTab === k)}`}>{l}</button>
                 ))}
               </div>
+              <div className="overflow-y-auto -mx-1 px-1 pb-1">
+                {leftTab === "blocks" && (
+                  <div className="space-y-4">
+                    <p className="text-[11px] text-slate-500 px-1">Drag a block into the email, or click to add it below the selected one.</p>
+                    {PALETTE.map((g) => (
+                      <div key={g.group}>
+                        <div className="text-[11px] font-semibold text-slate-400 px-1 mb-1.5">{g.group.toUpperCase()}</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {g.items.map((it) => (
+                            <button key={it.type} type="button" draggable data-testid={`add-block-${it.type}`}
+                              onDragStart={(e) => onDragStartNew(e, it.type)} onDragEnd={endDrag}
+                              onClick={() => insertAt(it.type, selected ? blocks.findIndex((b) => b.id === selected) + 1 : blocks.length)}
+                              title={it.hint}
+                              className="text-left rounded-2xl border border-slate-200 px-3 py-2.5 hover:border-[#7380b6] hover:bg-[#7380b6]/5 cursor-grab active:cursor-grabbing transition-colors">
+                              <span className="block text-[13px] font-medium text-slate-900">{it.label}</span>
+                              <span className="block text-[10.5px] leading-snug text-slate-500 mt-0.5">{it.hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {leftTab === "layers" && (
+                  <LayersList blocks={blocks} selected={selected} onSelect={setSelected} drag={drag}
+                    onDragStart={onDragStartMove} onDragEnd={endDrag} onDropAt={(e, i) => { const bid = e.dataTransfer.getData(DT_MOVE); const t = e.dataTransfer.getData(DT_NEW); e.preventDefault(); if (bid) moveTo(bid, i); else if (t) insertAt(t, i); endDrag(); }} />
+                )}
+                {leftTab === "style" && <StyleEditor style={style} onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))} />}
+              </div>
             </div>
-          </div>
+          </aside>
 
-          {/* canvas */}
-          <div className="col-span-12 lg:col-span-6">
-            <div className="bg-slate-100 rounded-xl p-5 min-h-[560px]">
-              {!blocks.length ? (
-                <div className="text-center text-slate-400 py-24">
-                  <p className="text-sm">Add blocks from the left panel</p>
-                </div>
+          {/* ── Canvas ── */}
+          <section className="col-span-12 lg:col-span-6 xl:col-span-6 min-w-0">
+            <div className="rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5" style={{ background: style.bg }}
+              onClick={() => setSelected(null)}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); if (!blocks.length) setDropAt(0); } }}
+              onDrop={(e) => doDrop(e, blocks.length)} data-testid="builder-canvas">
+              {!loaded ? (
+                <div className="mx-auto max-w-[600px] space-y-3">{[0, 1, 2].map((i) => <div key={i} className="clara-skel h-24 rounded-xl" />)}</div>
+              ) : !blocks.length ? (
+                <EmptyCanvas dragging={!!drag} onStart={startWith} />
               ) : (
-                <div className="light-scope bg-white rounded-lg overflow-hidden max-w-[600px] mx-auto shadow-sm">
+                <div className={`light-scope mx-auto overflow-hidden shadow-sm transition-all duration-300 ${device === "mobile" ? "cc-phone" : ""}`}
+                  style={{ maxWidth: device === "mobile" ? 390 : 600, background: style.card, borderRadius: Number(style.radius) || 0 }}
+                  data-testid="canvas-email">
                   {blocks.map((b, idx) => (
-                    <div key={b.id} data-testid={`canvas-block-${b.type}`} onClick={() => setSelected(b.id)}
-                      onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}
-                      className={`relative group cursor-pointer transition-all ${selected === b.id ? "ring-2 ring-rose-500 ring-inset" : "hover:ring-1 hover:ring-slate-300 ring-inset"}`}>
-                      <div dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b)}</table>`) }} />
-                      {b.type === "logo" && b.props.link && (
-                        <div data-testid="logo-redirect-note"
-                          className="absolute bottom-1 left-1 flex items-center gap-1 max-w-[90%] bg-slate-900/85 text-white text-[10px] font-medium px-2 py-1 rounded-full backdrop-blur">
-                          <span className="truncate">Redirects to {b.props.link}</span>
-                        </div>
-                      )}
-                      {selected === b.id && (
-                        <div className="absolute top-1 right-1 flex gap-1 bg-white rounded-md shadow border border-slate-200 p-0.5">
-                          <button onClick={(e) => { e.stopPropagation(); move(idx, -1); }} className="p-1 hover:bg-slate-100 rounded"><ArrowUp className="h-3.5 w-3.5" /></button>
-                          <button onClick={(e) => { e.stopPropagation(); move(idx, 1); }} className="p-1 hover:bg-slate-100 rounded"><ArrowDown className="h-3.5 w-3.5" /></button>
-                          <button data-testid={`delete-block-${b.id}`} onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }} className="p-1 hover:bg-rose-50 text-rose-600 rounded"><Trash2 className="h-3.5 w-3.5" /></button>
-                        </div>
-                      )}
+                    <div key={b.id}>
+                      <DropLine show={drag && dropAt === idx} />
+                      <motion.div layout="position" transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                        data-testid={`canvas-block-${b.type}`} data-block-id={b.id}
+                        draggable onDragStart={(e) => { e.stopPropagation(); onDragStartMove(e, b.id); }} onDragEnd={endDrag}
+                        onDragOver={(e) => overBlock(e, idx)} onDrop={(e) => doDrop(e)}
+                        onClick={(e) => { e.stopPropagation(); setSelected(b.id); }}
+                        onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}
+                        className={`relative group cursor-pointer outline-offset-[-2px] ${selected === b.id ? "outline outline-2 outline-[#7380b6]" : "hover:outline hover:outline-1 hover:outline-[#7380b6]/50"} ${drag?.id === b.id ? "opacity-40" : ""}`}>
+                        <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
+                        {b.type === "logo" && b.props.link && selected === b.id && (
+                          <div data-testid="logo-redirect-note"
+                            className="absolute bottom-1 left-1 max-w-[70%] bg-[#18181b]/85 text-white text-[10px] font-medium px-2 py-1 rounded-full truncate">
+                            Links to {b.props.link}
+                          </div>
+                        )}
+                        <span className={`absolute -top-2.5 left-2 px-2 h-5 rounded-full bg-[#7380b6] text-white text-[10px] font-medium items-center ${selected === b.id ? "inline-flex" : "hidden group-hover:inline-flex"}`}>{LABEL[b.type] || b.type}</span>
+                        <BlockToolbar visible={selected === b.id} first={idx === 0} last={idx === blocks.length - 1}
+                          onUp={() => move(b.id, -1)} onDown={() => move(b.id, 1)} onCopy={() => duplicate(b.id)} onDelete={() => removeBlock(b.id)} blockId={b.id} />
+                        <InsertButton onPick={(t) => insertAt(t, idx + 1)} />
+                      </motion.div>
                     </div>
                   ))}
+                  <DropLine show={drag && dropAt === blocks.length} />
                 </div>
               )}
-              {blocks.length > 0 && (
-                <div className="max-w-[600px] mx-auto mt-4" data-testid="footer-preview"
+              {loaded && blocks.length > 0 && (
+                <div className="mx-auto mt-4" style={{ maxWidth: device === "mobile" ? 390 : 600 }} data-testid="footer-preview"
                   onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}>
-                  <div className="light-scope" dangerouslySetInnerHTML={{ __html: safeHtml(footerPreview) }} />
-                  <div className="text-center text-[10px] text-slate-400 mt-1.5">
-                    Footer — automatically added to every email you send
-                  </div>
+                  <div className="light-scope opacity-90" dangerouslySetInnerHTML={{ __html: safeHtml(footerPreview) }} />
+                  <div className="text-center text-[10px] text-slate-500 mt-1.5">Footer — added to every email you send</div>
                 </div>
               )}
             </div>
-          </div>
-          <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-4">
-              <div className="text-[12px] font-semibold text-slate-500 mb-3">Properties</div>
+            {mode === "visual" && blocks.length > 0 && (
+              <p className="text-center text-[11px] text-slate-400 mt-3">
+                Drag blocks to reorder · Delete removes · Ctrl/⌘ D duplicates · Alt ↑/↓ moves · Ctrl/⌘ Z undoes
+              </p>
+            )}
+          </section>
+
+          {/* ── Right: settings ── */}
+          <aside className="col-span-12 lg:col-span-3 xl:col-span-3 lg:sticky lg:top-2">
+            <div className="bg-white rounded-[22px] clara-soft p-4 lg:max-h-[calc(100vh-190px)] overflow-y-auto" data-testid="block-settings">
               {!sel ? (
-                <p className="text-sm text-slate-400">Select a block to edit it.</p>
+                <div className="py-6 text-center">
+                  <div className="text-sm font-medium text-slate-900">Nothing selected</div>
+                  <p className="text-xs text-slate-500 mt-1">Click a block in the email to change its text, look and spacing.</p>
+                </div>
               ) : (
-                <PropsEditor block={sel} update={updateProp} />
+                <>
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="text-sm font-semibold text-slate-900 flex-1">{LABEL[sel.type] || sel.type}</div>
+                    <button type="button" onClick={() => duplicate(sel.id)} className={iconBtn} title="Duplicate" aria-label="Duplicate"><Copy className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => removeBlock(sel.id)} className={`${iconBtn} hover:text-red-600`} title="Delete" aria-label="Delete"><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                  <PropsEditor key={sel.id} block={sel} update={(k, v) => updateProps(sel.id, { [k]: v })} />
+                  {sel.type !== "spacer" && <SpacingEditor block={sel} update={(patch) => updateProps(sel.id, patch)} />}
+                </>
               )}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 
@@ -299,6 +543,180 @@ export default function Builder() {
         onComplete={() => setCreateProgress(false)}
       />
     </AppLayout>
+  );
+}
+
+function DropLine({ show }) {
+  return (
+    <div className={`relative transition-all ${show ? "h-2" : "h-0"}`}>
+      {show && <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-[#7380b6] shadow-[0_0_0_3px_rgba(115,128,182,0.2)]" data-testid="drop-line" />}
+    </div>
+  );
+}
+
+function BlockToolbar({ visible, first, last, onUp, onDown, onCopy, onDelete, blockId }) {
+  const b = "w-7 h-7 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30";
+  return (
+    <div className={`absolute top-1.5 right-1.5 items-center gap-0.5 bg-white rounded-full shadow-[0_4px_14px_rgba(15,23,42,0.14)] border border-slate-200 p-0.5 z-10 ${visible ? "flex" : "hidden group-hover:flex"}`}
+      onClick={(e) => e.stopPropagation()}>
+      <span className="w-7 h-7 flex items-center justify-center text-slate-400 cursor-grab" title="Drag to move"><GripVertical className="w-3.5 h-3.5" /></span>
+      <button type="button" className={b} disabled={first} onClick={onUp} title="Move up" aria-label="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
+      <button type="button" className={b} disabled={last} onClick={onDown} title="Move down" aria-label="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
+      <button type="button" className={b} onClick={onCopy} title="Duplicate" aria-label="Duplicate"><Copy className="w-3.5 h-3.5" /></button>
+      <button type="button" className={`${b} hover:text-red-600`} onClick={onDelete} title="Delete" aria-label="Delete" data-testid={`delete-block-${blockId}`}><Trash2 className="w-3.5 h-3.5" /></button>
+    </div>
+  );
+}
+
+function InsertButton({ onPick }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 hidden group-hover:block" onClick={(e) => e.stopPropagation()}
+      onMouseLeave={() => setOpen(false)}>
+      <button type="button" onClick={() => setOpen((o) => !o)} title="Add a block here" aria-label="Add a block here"
+        className="w-6 h-6 rounded-full bg-[#7380b6] text-white flex items-center justify-center shadow hover:scale-110 transition-transform">
+        <Plus className="w-3.5 h-3.5" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+            className="absolute left-1/2 -translate-x-1/2 top-7 w-56 bg-white rounded-2xl shadow-[0_18px_50px_rgba(15,23,42,0.18)] border border-slate-200 p-1.5 grid grid-cols-2 gap-0.5">
+            {PALETTE.flatMap((g) => g.items).map((it) => (
+              <button key={it.type} type="button" onClick={() => { onPick(it.type); setOpen(false); }}
+                className="text-left text-xs px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100">{it.label}</button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function EmptyCanvas({ dragging, onStart }) {
+  const layouts = [
+    ["announcement", "Announcement", "Logo, image, heading, text and a button"],
+    ["newsletter", "Newsletter", "Several stories with images, a quote and links"],
+    ["promotion", "Promotion", "A big offer with one clear button"],
+    ["blank", "Start empty", "Drag in the blocks you need"],
+  ];
+  return (
+    <div className={`mx-auto max-w-[600px] rounded-2xl border-2 border-dashed ${dragging ? "border-[#7380b6] bg-[#7380b6]/5" : "border-slate-300/70"} p-8 text-center`} data-testid="empty-canvas">
+      <div className="text-base font-semibold text-slate-900">{dragging ? "Drop it here" : "Start your newsletter"}</div>
+      <p className="text-sm text-slate-500 mt-1">{dragging ? "Let go to add the block." : "Pick a layout to begin, or drag blocks in from the left."}</p>
+      {!dragging && (
+        <div className="grid sm:grid-cols-2 gap-2 mt-6 text-left">
+          {layouts.map(([k, t, d]) => (
+            <button key={k} type="button" onClick={(e) => { e.stopPropagation(); onStart(k); }} data-testid={`layout-${k}`}
+              className="rounded-2xl bg-white border border-slate-200 px-4 py-3 hover:border-[#7380b6] hover:shadow-sm transition-all">
+              <span className="block text-sm font-medium text-slate-900">{t}</span>
+              <span className="block text-xs text-slate-500 mt-0.5">{d}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LayersList({ blocks, selected, onSelect, drag, onDragStart, onDragEnd, onDropAt }) {
+  const [over, setOver] = useState(null);
+  if (!blocks.length) return <p className="text-xs text-slate-500 px-1 py-4">No blocks yet. Add one from the Add tab.</p>;
+  return (
+    <div className="space-y-1" data-testid="layers-list" onDragLeave={() => setOver(null)}>
+      {blocks.map((b, i) => (
+        <div key={b.id}
+          onDragOver={(e) => { if (!drag) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setOver(e.clientY < r.top + r.height / 2 ? i : i + 1); }}
+          onDrop={(e) => { onDropAt(e, over ?? i); setOver(null); }}>
+          {over === i && drag && <div className="h-[3px] rounded-full bg-[#7380b6] mb-1" />}
+          <button type="button" draggable onDragStart={(e) => onDragStart(e, b.id)} onDragEnd={() => { setOver(null); onDragEnd(); }}
+            onClick={() => onSelect(b.id)} data-testid={`layer-${b.id}`}
+            className={`w-full flex items-center gap-2 px-2 py-2 rounded-xl text-left cursor-grab active:cursor-grabbing ${selected === b.id ? "bg-[#7380b6]/10" : "hover:bg-slate-50"}`}>
+            <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium text-slate-900">{LABEL[b.type] || b.type}</span>
+              <span className="block text-[11px] text-slate-500 truncate">{blockSummary(b) || "—"}</span>
+            </span>
+            {b.props?.hideMobile && <span className="text-[10px] text-slate-400 shrink-0">desktop only</span>}
+          </button>
+          {over === blocks.length && i === blocks.length - 1 && drag && <div className="h-[3px] rounded-full bg-[#7380b6] mt-1" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Section({ title, children, defaultOpen = true }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-t border-slate-100 pt-3 mt-3 first:border-0 first:pt-0 first:mt-0">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center text-[11px] font-semibold text-slate-500 mb-2">
+        <span className="flex-1 text-left">{title.toUpperCase()}</span>
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? "" : "-rotate-90"}`} />
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+function ColorField({ label, value, onChange, fallback = "#7380b6", testid }) {
+  return (
+    <div className="mb-3">
+      <L>{label}</L>
+      <div className="flex items-center gap-2">
+        <input type="color" value={value || fallback} onChange={(e) => onChange(e.target.value)} data-testid={testid}
+          className="w-10 h-9 rounded-lg border border-slate-200 p-0.5 bg-white" />
+        <input value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={fallback}
+          className="flex-1 min-w-0 text-sm border border-slate-200 rounded-lg px-2.5 h-9 outline-none font-mono" />
+      </div>
+    </div>
+  );
+}
+
+function RangeField({ label, value, onChange, min, max, step = 1, unit = "px", placeholder }) {
+  const v = value === "" || value == null ? null : Number(value);
+  return (
+    <div className="mb-3">
+      <div className="flex items-baseline justify-between"><L>{label}</L><span className="text-[11px] text-slate-500 tabular-nums">{v == null ? (placeholder || "auto") : `${v}${unit}`}</span></div>
+      <input type="range" min={min} max={max} step={step} value={v ?? (Number.isFinite(Number(placeholder)) ? Number(placeholder) : min)} onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full accent-[#7380b6]" />
+    </div>
+  );
+}
+
+function SpacingEditor({ block, update }) {
+  const p = block.props || {};
+  return (
+    <Section title="Spacing & background" defaultOpen={false}>
+      <RangeField label="Space above" value={p.padTop} onChange={(v) => update({ padTop: v })} min={0} max={80} placeholder="default" />
+      <RangeField label="Space below" value={p.padBottom} onChange={(v) => update({ padBottom: v })} min={0} max={80} placeholder="default" />
+      <ColorField label="Block background" value={p.blockBg} onChange={(v) => update({ blockBg: v })} fallback="#ffffff" />
+      <label className="flex items-center gap-2 text-sm text-slate-700 mb-2 cursor-pointer">
+        <input type="checkbox" checked={!!p.hideMobile} onChange={(e) => update({ hideMobile: e.target.checked })} className="h-4 w-4 accent-[#7380b6]" />
+        Hide on phones
+      </label>
+      {(p.padTop != null || p.padBottom != null || p.blockBg) && (
+        <button type="button" onClick={() => update({ padTop: undefined, padBottom: undefined, blockBg: undefined })} className="text-xs text-[var(--clara-link)] hover:underline">Reset spacing & background</button>
+      )}
+    </Section>
+  );
+}
+
+function StyleEditor({ style, onChange }) {
+  return (
+    <div className="space-y-1" data-testid="style-editor">
+      <p className="text-[11px] text-slate-500 px-0.5 mb-3">These apply to the whole email.</p>
+      <ColorField label="Page background" value={style.bg} onChange={(v) => onChange({ bg: v })} fallback="#F1F5F9" />
+      <ColorField label="Email background" value={style.card} onChange={(v) => onChange({ card: v })} fallback="#ffffff" />
+      <div className="mb-3">
+        <L>Font</L>
+        <select value={style.font} onChange={(e) => onChange({ font: e.target.value })}
+          className="w-full h-9 text-sm border border-slate-200 rounded-lg px-2.5 bg-white outline-none">
+          {Object.entries(FONTS).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+        </select>
+      </div>
+      <RangeField label="Corner radius" value={style.radius} onChange={(v) => onChange({ radius: v })} min={0} max={32} />
+      <button type="button" onClick={() => onChange({ ...STYLE_DEFAULTS })} className="text-xs text-[var(--clara-link)] hover:underline">Reset to default</button>
+    </div>
   );
 }
 
@@ -401,14 +819,32 @@ const upsertSocialItem = (items, key, patch) =>
   });
 
 function AlignPicker({ value, onChange }) {
+  return <Choice value={value || "left"} onChange={onChange} options={[["left", "Left"], ["center", "Center"], ["right", "Right"]]} />;
+}
+
+function Toggle({ label, checked, onChange }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-700 mb-3 cursor-pointer">
+      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-[#7380b6]" />
+      {label}
+    </label>
+  );
+}
+
+function Choice({ value, options, onChange }) {
   return (
     <div className="flex gap-1 mb-3">
-      {["left", "center", "right"].map((a) => (
-        <button key={a} onClick={() => onChange(a)}
-          className={`flex-1 text-xs py-1.5 rounded-md border capitalize ${value === a ? "bg-rose-50 border-rose-400 text-rose-600" : "border-slate-200 text-slate-500"}`}>{a}</button>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" onClick={() => onChange(v)}
+          className={`flex-1 text-xs h-8 rounded-lg border ${value === v ? "bg-[#7380b6]/10 border-[#7380b6] text-[var(--clara-link)] font-medium" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>{l}</button>
       ))}
     </div>
   );
+}
+
+function Area({ value, onChange, rows = 3, placeholder, testid, mono }) {
+  return <textarea data-testid={testid} value={value ?? ""} rows={rows} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
+    className={`w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 mb-3 outline-none resize-y focus:ring-2 focus:ring-[#7380b6]/40 ${mono ? "font-mono text-xs" : ""}`} />;
 }
 
 function PropsEditor({ block, update }) {
@@ -416,83 +852,159 @@ function PropsEditor({ block, update }) {
   switch (block.type) {
     case "title":
       return (<>
-        <L>Text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
-        <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
-        <L>Level</L>
-        <div className="flex gap-1 mb-3">
-          {["h1", "h2", "h3"].map((lv) => (
-            <button key={lv} onClick={() => update("level", lv)}
-              className={`flex-1 text-xs py-1.5 rounded-md border uppercase ${p.level === lv ? "bg-rose-50 border-rose-400 text-rose-600" : "border-slate-200 text-slate-500"}`}>{lv}</button>
-          ))}
-        </div>
-        <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
-        <L>Color</L><input type="color" value={p.color} onChange={(e) => update("color", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200" />
+        <Section title="Content">
+          <L>Text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
+        </Section>
+        <Section title="Look">
+          <L>Size</L><Choice value={p.level} onChange={(v) => update("level", v)} options={[["h1", "Large"], ["h2", "Medium"], ["h3", "Small"]]} />
+          <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+          <ColorField label="Color" value={p.color} onChange={(v) => update("color", v)} fallback="#0F172A" />
+        </Section>
       </>);
     case "text":
       return (<>
-        <L>Text</L>
-        <RichTextEditor blockId={block.id} value={p.text || ""} onChange={(v) => update("text", v)} />
-        <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
-        <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
-        <L>Color</L><input type="color" value={p.color} onChange={(e) => update("color", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200" />
+        <Section title="Content">
+          <RichTextEditor blockId={block.id} value={p.text || ""} onChange={(v) => update("text", v)} />
+          <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
+        </Section>
+        <Section title="Look">
+          <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+          <RangeField label="Text size" value={p.size ?? 15} onChange={(v) => update("size", v)} min={12} max={22} />
+          <ColorField label="Color" value={p.color} onChange={(v) => update("color", v)} fallback="#334155" />
+        </Section>
       </>);
     case "logo":
       return (<>
-        <ImageUploader testid="upload-logo-btn" onUploaded={(url) => update("src", url)} />
-        <L>Image URL</L><Inp testid="prop-src" value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/logo.png" />
-        <L>Link (optional)</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
-        <L>Width (px)</L><Inp type="number" value={p.width} onChange={(v) => update("width", Number(v))} />
-        <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+        <Section title="Content">
+          <ImageUploader testid="upload-logo-btn" onUploaded={(url) => update("src", url)} />
+          <L>Image URL</L><Inp testid="prop-src" value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/logo.png" />
+          <L>Link (optional)</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
+        </Section>
+        <Section title="Look">
+          <RangeField label="Width" value={p.width} onChange={(v) => update("width", v)} min={40} max={400} />
+          <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+        </Section>
       </>);
     case "image":
       return (<>
-        <ImageUploader testid="upload-image-btn" onUploaded={(url) => update("src", url)} />
-        <L>Image URL</L><Inp testid="prop-src" value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/photo.jpg" />
-        <L>Alt text</L><Inp value={p.alt} onChange={(v) => update("alt", v)} />
-        <L>Link (optional)</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
-        <L>Width (px)</L><Inp type="number" value={p.width} onChange={(v) => update("width", Number(v))} />
+        <Section title="Content">
+          {p.src && <img src={p.src} alt="" className="w-full max-h-32 object-cover rounded-xl mb-3 border border-slate-100" />}
+          <ImageUploader testid="upload-image-btn" onUploaded={(url) => update("src", url)} />
+          <L>Image URL</L><Inp testid="prop-src" value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/photo.jpg" />
+          <L>Description for screen readers</L><Inp value={p.alt} onChange={(v) => update("alt", v)} placeholder="What's in the picture?" />
+          <L>Caption (optional)</L><Inp value={p.caption} onChange={(v) => update("caption", v)} />
+          <L>Link (optional)</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
+        </Section>
+        <Section title="Look">
+          <RangeField label="Width" value={p.width} onChange={(v) => update("width", v)} min={80} max={600} />
+          <RangeField label="Rounded corners" value={p.radius ?? 8} onChange={(v) => update("radius", v)} min={0} max={32} />
+          <L>Alignment</L><AlignPicker value={p.align || "center"} onChange={(v) => update("align", v)} />
+        </Section>
+      </>);
+    case "imagetext":
+      return (<>
+        <Section title="Content">
+          <ImageUploader testid="upload-imagetext-btn" onUploaded={(url) => update("src", url)} />
+          <L>Image URL</L><Inp value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/photo.jpg" />
+          <L>Title</L><Inp testid="prop-title" value={p.title} onChange={(v) => update("title", v)} />
+          <L>Text</L><Area value={p.text} onChange={(v) => update("text", v)} rows={4} />
+          <L>Button text (empty = no button)</L><Inp value={p.buttonText} onChange={(v) => update("buttonText", v)} />
+          <L>Link</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
+        </Section>
+        <Section title="Look">
+          <L>Image</L><Choice value={p.imageRight ? "right" : "left"} onChange={(v) => update("imageRight", v === "right")} options={[["left", "On the left"], ["right", "On the right"]]} />
+          <ColorField label="Button color" value={p.bg} onChange={(v) => update("bg", v)} />
+          <RangeField label="Rounded corners" value={p.radius ?? 8} onChange={(v) => update("radius", v)} min={0} max={32} />
+          <p className="text-[11px] text-slate-500 -mt-1">On phones the image goes above the text.</p>
+        </Section>
       </>);
     case "button":
       return (<>
-        <L>Button text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
-        <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
-        <L>Link</L><Inp testid="prop-link" value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
-        <L>Background</L><input type="color" value={p.bg} onChange={(e) => update("bg", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200 mb-3" />
-        <L>Text color</L><input type="color" value={p.color} onChange={(e) => update("color", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200 mb-3" />
-        <L>Corner radius (px)</L><Inp type="number" value={p.radius} onChange={(v) => update("radius", Number(v))} />
-        <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+        <Section title="Content">
+          <L>Button text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
+          <L>Link</L><Inp testid="prop-link" value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
+          {p.link && !/^(https?:|mailto:|tel:)/i.test(p.link) && <p className="text-[11px] text-amber-700 -mt-2 mb-3">Start the link with https://, mailto: or tel:</p>}
+        </Section>
+        <Section title="Look">
+          <ColorField label="Background" value={p.bg} onChange={(v) => update("bg", v)} />
+          <ColorField label="Text color" value={p.color} onChange={(v) => update("color", v)} fallback="#ffffff" />
+          <RangeField label="Rounded corners" value={p.radius} onChange={(v) => update("radius", v)} min={0} max={30} />
+          <Toggle label="Full width" checked={p.full} onChange={(v) => update("full", v)} />
+          {!p.full && <><L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} /></>}
+        </Section>
       </>);
+    case "quote":
+      return (<>
+        <Section title="Content">
+          <L>Quote</L><Area testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <L>Who said it (optional)</L><Inp value={p.author} onChange={(v) => update("author", v)} />
+        </Section>
+        <Section title="Look">
+          <ColorField label="Line color" value={p.accent} onChange={(v) => update("accent", v)} />
+          <ColorField label="Text color" value={p.color} onChange={(v) => update("color", v)} fallback="#0F172A" />
+        </Section>
+      </>);
+    case "video": {
+      const thumb = p.thumbnail || videoThumb(p.url);
+      return (<>
+        <Section title="Content">
+          <L>Video link</L><Inp testid="prop-video-url" value={p.url} onChange={(v) => update("url", v)} placeholder="https://www.youtube.com/watch?v=…" />
+          <p className="text-[11px] text-slate-500 -mt-2 mb-3">{videoThumb(p.url) ? "We use the YouTube thumbnail automatically." : "Emails can't play video; readers click the picture to watch it."}</p>
+          <L>Button text</L><Inp value={p.label} onChange={(v) => update("label", v)} />
+          <L>Own thumbnail (optional)</L>
+          <ImageUploader testid="upload-video-thumb" onUploaded={(url) => update("thumbnail", url)} />
+          {thumb && <img src={thumb} alt="" className="w-full rounded-xl mb-3 border border-slate-100" />}
+        </Section>
+        <Section title="Look">
+          <ColorField label="Button color" value={p.accent} onChange={(v) => update("accent", v)} />
+          <RangeField label="Rounded corners" value={p.radius ?? 10} onChange={(v) => update("radius", v)} min={0} max={32} />
+        </Section>
+      </>);
+    }
+    case "html":
+      return (<Section title="Code">
+        <Area testid="prop-html" value={p.html} onChange={(v) => update("html", v)} rows={12} mono />
+        <p className="text-[11px] text-slate-500 -mt-1">Use inline styles: most email apps ignore style sheets. Scripts are removed.</p>
+      </Section>);
     case "divider":
-      return (<><L>Color</L><input type="color" value={p.color} onChange={(e) => update("color", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200" /></>);
+      return (<Section title="Look">
+        <ColorField label="Color" value={p.color} onChange={(v) => update("color", v)} fallback="#E2E8F0" />
+        <RangeField label="Thickness" value={p.thickness ?? 1} onChange={(v) => update("thickness", v)} min={1} max={6} />
+        <Toggle label="Dashed" checked={p.dashed} onChange={(v) => update("dashed", v)} />
+      </Section>);
     case "spacer":
-      return (<><L>Height (px)</L><Inp type="number" value={p.height} onChange={(v) => update("height", Number(v))} /></>);
+      return (<Section title="Look"><RangeField label="Height" value={p.height} onChange={(v) => update("height", v)} min={4} max={120} /></Section>);
     case "social":
       return (<>
-        <L>Icon color (circle)</L>
-        <input type="color" value={p.bg || "#7380b6"} onChange={(e) => update("bg", e.target.value)} className="w-full h-9 rounded-lg border border-slate-200 mb-3" />
-        <L>Circle size (px)</L><Inp type="number" value={p.size} onChange={(v) => update("size", Number(v))} />
-        <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
-        <L>Networks to show</L>
-        <div className="space-y-2">
-          {SOCIAL_PLATFORMS.map((plat) => {
-            const item = (p.items || []).find((i) => i.key === plat.key) || { key: plat.key, enabled: false, url: "" };
-            return (
-              <div key={plat.key} className="border border-slate-200 rounded-lg p-2.5">
-                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                  <input type="checkbox" data-testid={`social-toggle-${plat.key}`} checked={!!item.enabled}
-                    onChange={(e) => update("items", upsertSocialItem(p.items, plat.key, { enabled: e.target.checked }))}
-                    className="h-4 w-4 accent-[#7380b6]" />
-                  {plat.label}
-                </label>
-                {item.enabled && (
-                  <input data-testid={`social-url-${plat.key}`} value={item.url || ""} placeholder="https://…"
-                    onChange={(e) => update("items", upsertSocialItem(p.items, plat.key, { url: e.target.value }))}
-                    className="mt-2 w-full text-sm border border-slate-200 rounded-md px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-[#7380b6]" />
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <Section title="Networks">
+          <div className="space-y-2 mb-1">
+            {SOCIAL_PLATFORMS.map((plat) => {
+              const item = (p.items || []).find((i) => i.key === plat.key) || { key: plat.key, enabled: false, url: "" };
+              return (
+                <div key={plat.key} className="border border-slate-200 rounded-xl p-2.5">
+                  <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-testid={`social-toggle-${plat.key}`} checked={!!item.enabled}
+                      onChange={(e) => update("items", upsertSocialItem(p.items, plat.key, { enabled: e.target.checked }))}
+                      className="h-4 w-4 accent-[#7380b6]" />
+                    {plat.label}
+                  </label>
+                  {item.enabled && (
+                    <input data-testid={`social-url-${plat.key}`} value={item.url || ""} placeholder="https://…"
+                      onChange={(e) => update("items", upsertSocialItem(p.items, plat.key, { url: e.target.value }))}
+                      className="mt-2 w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-[#7380b6]/40" />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+        <Section title="Look">
+          <ColorField label="Circle color" value={p.bg} onChange={(v) => update("bg", v)} />
+          <RangeField label="Size" value={p.size} onChange={(v) => update("size", v)} min={28} max={56} />
+          <L>Alignment</L><AlignPicker value={p.align} onChange={(v) => update("align", v)} />
+        </Section>
       </>);
     default:
       return null;
@@ -500,17 +1012,31 @@ function PropsEditor({ block, update }) {
 }
 
 function PreviewModal({ html, footer, onClose }) {
+  const [device, setDevice] = useState("desktop");
   const doc = footer
     ? (html.includes("</body>") ? html.replace("</body>", footer + "</body>") : html + footer)
     : html;
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const seg = (on) => `h-8 px-3.5 text-xs font-medium rounded-full ${on ? "bg-slate-900 text-white" : "text-slate-600"}`;
   return (
     <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-[28px] shadow-[0_32px_80px_-20px_rgba(15,23,42,0.35)] w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 py-3 border-b border-slate-200 flex justify-between items-center">
-          <h3 className="font-display font-semibold">Preview</h3>
-          <button data-testid="close-preview" onClick={onClose} className="p-1 hover:bg-slate-100 rounded"><X className="h-5 w-5" /></button>
+      <div className="bg-white rounded-[28px] shadow-[0_32px_80px_-20px_rgba(15,23,42,0.35)] w-full max-w-3xl h-[86vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-3 border-b border-slate-200 flex items-center gap-3">
+          <h3 className="font-semibold flex-1">Preview</h3>
+          <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1">
+            <button type="button" onClick={() => setDevice("desktop")} className={seg(device === "desktop")}>Desktop</button>
+            <button type="button" onClick={() => setDevice("mobile")} className={seg(device === "mobile")} data-testid="preview-mobile">Phone</button>
+          </div>
+          <button data-testid="close-preview" onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100" aria-label="Close"><X className="h-5 w-5" /></button>
         </div>
-        <iframe title="full-preview" srcDoc={doc} sandbox="" className="flex-1 w-full border-0 bg-[#ffffff]" />
+        <div className="flex-1 bg-slate-100 flex justify-center overflow-hidden p-4">
+          <iframe title="full-preview" srcDoc={doc} sandbox="" className={`h-full border-0 bg-[#ffffff] transition-all duration-300 ${device === "mobile" ? "rounded-[28px] border-[10px] border-[#18181b]" : "rounded-xl"}`}
+            style={{ width: device === "mobile" ? 390 : "100%" }} />
+        </div>
       </div>
     </div>
   );

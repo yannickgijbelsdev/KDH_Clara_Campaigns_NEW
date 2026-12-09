@@ -207,11 +207,16 @@ def render_block(b: dict) -> str:
     return ""  # social and unknown blocks: left to the Builder, which re-renders on save
 
 
-def generate_html(blocks: list, bg: str = "#F1F5F9") -> str:
+STYLE_DEFAULTS = {"bg": "#F1F5F9", "card": "#ffffff", "font": "system", "radius": 14}  # emailHtml.js STYLE_DEFAULTS
+
+
+def generate_html(blocks: list, bg: str = "#F1F5F9", preheader: str = "") -> str:
     rows = "".join(render_block(b) for b in blocks or [])
+    pre = (f'<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:{bg};opacity:0;">'
+           f'{_esc(preheader)}{"&#847;&zwnj;&nbsp;" * 40}</div>\n') if preheader else ""
     return ('<!DOCTYPE html>\n<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>\n'
             f'<body style="margin:0;padding:0;background:{bg};">\n'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{bg};padding:24px 0;">\n'
+            f'{pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{bg};padding:24px 0;">\n'
             '<tr><td align="center">\n'
             '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;'
             'border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">\n'
@@ -347,7 +352,8 @@ async def tool_create_draft(user, args):
         raise ToolError("Give at least a title or body text.")
     blocks = _blocks_for(s["company"], args)
     data = CampaignInput(name=name[:200], subject=str(args.get("subject") or "")[:300],
-                         preheader=str(args.get("preheader") or "")[:500], blocks=blocks, html=generate_html(blocks))
+                         preheader=str(args.get("preheader") or "")[:500], blocks=blocks,
+                         html=generate_html(blocks, preheader=str(args.get("preheader") or "")[:500]))
     c = await _call(S.create_campaign, data, s=s)
     return {"id": c["id"], "name": c["name"], "status": c["status"],
             "edit_url": f"{_base()}/campaigns/{c['id']}",
@@ -376,15 +382,24 @@ async def tool_update_campaign(user, args):
         else:
             blocks.append({"id": uuid.uuid4().hex[:10], "type": "text", "props": {"text": _paragraphs(str(args["body"])[:20000])}})
     changed_content = args.get("title") is not None or args.get("body") is not None
-    if changed_content and any(b.get("type") == "social" for b in blocks):
-        raise ToolError("This newsletter has social media buttons that only the Builder can render. Change its text in Clara Campaigns.")
+    simple = {"logo", "title", "text", "image", "button", "divider", "spacer"}
+    styled = ("padTop", "padBottom", "blockBg", "hideMobile", "size", "caption", "full", "thickness", "dashed")
+    if changed_content and (
+        any(b.get("type") not in simple for b in blocks)
+        or any(k in (b.get("props") or {}) for b in blocks for k in styled if (b.get("props") or {}).get(k) not in (None, "", False))
+        or any(v is not None and str(v).lower() != str(STYLE_DEFAULTS.get(k)).lower() for k, v in (c.get("style") or {}).items())
+    ):
+        raise ToolError("This newsletter uses Builder features (like social links, videos, columns or custom styling) that only the "
+                        "Builder can render. Change its text in Clara Campaigns.")
     if changed_content and not c.get("blocks"):
         raise ToolError("This newsletter was written in HTML mode. Change its content in Clara Campaigns.")
     data = CampaignInput(
         name=str(args.get("name") or c.get("name"))[:200],
         subject=str(args.get("subject") if args.get("subject") is not None else c.get("subject") or "")[:300],
         preheader=str(args.get("preheader") if args.get("preheader") is not None else c.get("preheader") or "")[:500],
-        blocks=blocks, html=generate_html(blocks) if changed_content else c.get("html", ""))
+        blocks=blocks, style=c.get("style") or {},
+        html=generate_html(blocks, preheader=str(args.get("preheader") if args.get("preheader") is not None else c.get("preheader") or "")[:500])
+        if changed_content else c.get("html", ""))
     out = await _call(S.update_campaign, c["id"], data, s=s)
     return {**_campaign_brief(out), "note": "Saved."}
 

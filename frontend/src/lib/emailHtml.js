@@ -11,92 +11,152 @@ export const SOCIAL_PLATFORMS = [
   { key: "whatsapp", label: "WhatsApp", icon: "whatsapp" },
 ];
 
-export function renderBlock(b) {
+export const FONTS = {
+  system: { label: "Modern (Segoe UI)", css: "'Segoe UI',Arial,sans-serif" },
+  helvetica: { label: "Clean (Helvetica)", css: "'Helvetica Neue',Helvetica,Arial,sans-serif" },
+  georgia: { label: "Classic (Georgia)", css: "Georgia,'Times New Roman',serif" },
+  verdana: { label: "Wide (Verdana)", css: "Verdana,Geneva,sans-serif" },
+};
+export const STYLE_DEFAULTS = { bg: "#F1F5F9", card: "#ffffff", font: "system", radius: 14 };
+
+const HEX = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+const color = (v, fallback) => (HEX.test(String(v || "").trim()) ? String(v).trim() : fallback);
+const num = (v, fallback, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+};
+const align = (v, fallback = "left") => (["left", "center", "right"].includes(v) ? v : fallback);
+function escapeText(t) {
+  return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+const attr = (t) => escapeText(t).replace(/"/g, "&quot;");
+const href = (u) => {
+  const v = String(u || "").trim();
+  if (/^(https?:|mailto:|tel:)/i.test(v) || v === "#" || /^\{\{[a-z_]+(\|[^}]*)?\}\}$/i.test(v)) return attr(v);
+  return "#";
+};
+
+/** YouTube / Vimeo link → a thumbnail we can show in an email. */
+export function videoThumb(url) {
+  const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/i);
+  return m ? `https://img.youtube.com/vi/${m[1]}/hqdefault.jpg` : "";
+}
+
+// Each block draws its content; the row around it carries spacing and background.
+function inner(b, font) {
   const p = b.props || {};
-  const pad = "padding:8px 24px;";
   switch (b.type) {
     case "logo": {
-      const align = p.align || "center";
-      const w = p.width || 140;
+      const w = num(p.width, 140, 20, 552);
       const src = p.src || "https://placehold.co/140x50/EEF2FF/4F46E5?text=LOGO";
-      return `<tr><td style="padding:20px 24px;text-align:${align};">${
-        p.link ? `<a href="${p.link}">` : ""
-      }<img src="${src}" alt="${p.alt || "Logo"}" width="${w}" style="max-width:${w}px;height:auto;display:inline-block;border:0;" />${p.link ? "</a>" : ""}</td></tr>`;
+      const img = `<img src="${attr(src)}" alt="${attr(p.alt || "Logo")}" width="${w}" style="max-width:${w}px;height:auto;display:inline-block;border:0;" />`;
+      return { pad: [20, 20], align: align(p.align, "center"), html: p.link ? `<a href="${href(p.link)}">${img}</a>` : img };
     }
     case "title": {
       const level = p.level || "h1";
       const size = level === "h1" ? 30 : level === "h2" ? 24 : 19;
-      const align = p.align || "left";
-      const color = p.color || "#0F172A";
-      return `<tr><td style="padding:14px 24px;"><div style="font-family:'Segoe UI',Arial,sans-serif;font-size:${size}px;line-height:1.25;font-weight:700;color:${color};text-align:${align};">${escapeText(p.text || "Title")}</div></td></tr>`;
+      return { pad: [14, 14], html: `<div style="font-family:${font};font-size:${size}px;line-height:1.25;font-weight:700;color:${color(p.color, "#0F172A")};text-align:${align(p.align)};">${escapeText(p.text || "Title")}</div>` };
     }
     case "text": {
-      const align = p.align || "left";
-      const color = p.color || "#334155";
       const raw = p.text || "Enter your text here.";
       const isHtml = /<[a-z][\s\S]*>/i.test(raw);
-      let body = isHtml ? raw : raw.replace(/\n/g, "<br/>");
+      let body = isHtml ? raw : escapeText(raw).replace(/\n/g, "<br/>");
       if (isHtml) {
         body = body
           .replace(/<p(\s[^>]*)?>/gi, '<p style="margin:0 0 16px;">')
           .replace(/<p style="margin:0 0 16px;">\s*<\/p>/gi, '<p style="margin:0 0 16px;">&nbsp;</p>');
       }
-      return `<tr><td style="padding:8px 24px;"><div style="font-family:'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.7;color:${color};text-align:${align};">${body}</div></td></tr>`;
+      return { pad: [8, 8], html: `<div style="font-family:${font};font-size:${num(p.size, 15, 11, 24)}px;line-height:1.7;color:${color(p.color, "#334155")};text-align:${align(p.align)};">${body}</div>` };
     }
     case "image": {
-      const w = p.width || 552;
-      const src = p.src || "https://placehold.co/600x260/F1F5F9/94A3B8?text=Afbeelding";
-      const img = `<img src="${src}" alt="${p.alt || ""}" width="${w}" style="max-width:100%;height:auto;display:block;border-radius:8px;border:0;" />`;
-      return `<tr><td style="padding:12px 24px;text-align:${p.align || "center"};">${p.link ? `<a href="${p.link}">${img}</a>` : img}</td></tr>`;
+      const w = num(p.width, 552, 40, 600);
+      const src = p.src || "https://placehold.co/600x260/F1F5F9/94A3B8?text=Image";
+      const img = `<img src="${attr(src)}" alt="${attr(p.alt)}" width="${w}" style="max-width:100%;height:auto;display:${align(p.align, "center") === "center" ? "block;margin:0 auto" : "inline-block"};border-radius:${num(p.radius, 8, 0, 40)}px;border:0;" />`;
+      const cap = p.caption ? `<div style="font-family:${font};font-size:12px;line-height:1.5;color:#64748B;margin-top:8px;text-align:${align(p.align, "center")};">${escapeText(p.caption)}</div>` : "";
+      return { pad: [12, 12], align: align(p.align, "center"), html: (p.link ? `<a href="${href(p.link)}">${img}</a>` : img) + cap };
     }
     case "button": {
-      const bg = p.bg || "#4F46E5";
-      const color = p.color || "#ffffff";
-      const radius = p.radius != null ? p.radius : 8;
-      const align = p.align || "center";
-      return `<tr><td style="padding:16px 24px;text-align:${align};"><a href="${p.link || "#"}" style="background:${bg};color:${color};text-decoration:none;padding:13px 30px;border-radius:${radius}px;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:600;display:inline-block;">${escapeText(p.text || "Click here")}</a></td></tr>`;
+      const radius = num(p.radius, 8, 0, 40);
+      const full = p.full ? "display:block;text-align:center;" : "display:inline-block;";
+      return { pad: [16, 16], align: align(p.align, "center"), html: `<a href="${href(p.link || "#")}" style="background:${color(p.bg, "#4F46E5")};color:${color(p.color, "#ffffff")};text-decoration:none;padding:13px 30px;border-radius:${radius}px;font-family:${font};font-size:15px;font-weight:600;${full}">${escapeText(p.text || "Click here")}</a>` };
     }
     case "divider":
-      return `<tr><td style="${pad}"><div style="border-top:1px solid ${p.color || "#E2E8F0"};margin:6px 0;"></div></td></tr>`;
-    case "spacer":
-      return `<tr><td style="height:${p.height || 24}px;line-height:${p.height || 24}px;">&nbsp;</td></tr>`;
+      return { pad: [8, 8], html: `<div style="border-top:${num(p.thickness, 1, 1, 8)}px ${p.dashed ? "dashed" : "solid"} ${color(p.color, "#E2E8F0")};margin:6px 0;"></div>` };
+    case "spacer": {
+      const h = num(p.height, 24, 4, 200);
+      return { raw: `<td style="height:${h}px;line-height:${h}px;font-size:1px;">&nbsp;</td>` };
+    }
     case "social": {
-      const align = p.align || "center";
-      const bg = p.bg || "#7380b6";
-      const size = p.size || 40;
+      const bg = color(p.bg, "#7380b6");
+      const size = num(p.size, 40, 24, 64);
       const icon = Math.round(size * 0.5);
       const top = Math.round((size - icon) / 2);
       const items = (p.items || []).filter((i) => i.enabled);
-      if (!items.length) return "";
+      if (!items.length) return null;
       const cells = items.map((i) => {
         const meta = SOCIAL_PLATFORMS.find((s) => s.key === i.key);
         if (!meta) return "";
-        const href = (i.url || "").trim() || "#";
-        return `<a href="${href}" target="_blank" style="display:inline-block;width:${size}px;height:${size}px;background:${bg};border-radius:9999px;text-align:center;margin:0 5px;text-decoration:none;"><img src="${SOCIAL_ICON_BASE}${meta.icon}.png" alt="${meta.label}" width="${icon}" height="${icon}" style="width:${icon}px;height:${icon}px;border:0;display:inline-block;margin-top:${top}px;" /></a>`;
+        return `<a href="${href((i.url || "").trim() || "#")}" target="_blank" style="display:inline-block;width:${size}px;height:${size}px;background:${bg};border-radius:9999px;text-align:center;margin:0 5px;text-decoration:none;"><img src="${SOCIAL_ICON_BASE}${meta.icon}.png" alt="${meta.label}" width="${icon}" height="${icon}" style="width:${icon}px;height:${icon}px;border:0;display:inline-block;margin-top:${top}px;" /></a>`;
       }).join("");
-      return `<tr><td style="padding:16px 24px;text-align:${align};">${cells}</td></tr>`;
+      return { pad: [16, 16], align: align(p.align, "center"), html: cells };
     }
+    case "quote": {
+      const accent = color(p.accent, "#7380b6");
+      const by = p.author ? `<div style="margin-top:10px;font-size:13px;font-weight:600;color:#64748B;font-style:normal;">${escapeText(p.author)}</div>` : "";
+      return { pad: [12, 12], html: `<div style="border-left:4px solid ${accent};padding:6px 0 6px 18px;font-family:${font};font-size:18px;line-height:1.55;font-style:italic;color:${color(p.color, "#0F172A")};">${escapeText(p.text || "A short quote")}${by}</div>` };
+    }
+    case "video": {
+      const thumb = p.thumbnail || videoThumb(p.url) || "https://placehold.co/600x338/0F172A/FFFFFF?text=Video";
+      const accent = color(p.accent, "#7380b6");
+      const label = `<a href="${href(p.url || "#")}" style="display:inline-block;margin-top:12px;background:${accent};color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:9999px;font-family:${font};font-size:14px;font-weight:600;">&#9654;&nbsp; ${escapeText(p.label || "Watch the video")}</a>`;
+      return { pad: [12, 12], align: "center", html: `<a href="${href(p.url || "#")}" style="display:block;text-decoration:none;"><img src="${attr(thumb)}" alt="${attr(p.label || "Watch the video")}" width="552" style="width:100%;max-width:552px;height:auto;display:block;border-radius:${num(p.radius, 10, 0, 40)}px;border:0;" /></a>${label}` };
+    }
+    case "imagetext": {
+      const src = p.src || "https://placehold.co/400x300/F1F5F9/94A3B8?text=Image";
+      const img = `<img src="${attr(src)}" alt="${attr(p.alt)}" width="252" style="width:100%;max-width:252px;height:auto;display:block;border-radius:${num(p.radius, 8, 0, 40)}px;border:0;" />`;
+      const btn = p.buttonText ? `<a href="${href(p.link || "#")}" style="display:inline-block;margin-top:6px;background:${color(p.bg, "#7380b6")};color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:${num(p.btnRadius, 8, 0, 40)}px;font-family:${font};font-size:14px;font-weight:600;">${escapeText(p.buttonText)}</a>` : "";
+      const text = `<div style="font-family:${font};font-size:19px;line-height:1.3;font-weight:700;color:${color(p.titleColor, "#0F172A")};margin:0 0 8px;">${escapeText(p.title || "")}</div><div style="font-family:${font};font-size:15px;line-height:1.65;color:${color(p.color, "#334155")};margin:0 0 10px;">${escapeText(p.text || "").replace(/\n/g, "<br/>")}</div>${btn}`;
+      const imgCell = `<td class="cc-col" width="50%" valign="top" style="width:50%;padding:0 ${p.imageRight ? "0 0 12px" : "12px 0 0"};">${p.link ? `<a href="${href(p.link)}">${img}</a>` : img}</td>`;
+      const textCell = `<td class="cc-col" width="50%" valign="middle" style="width:50%;padding:0 ${p.imageRight ? "12px 0 0" : "0 0 12px"};">${text}</td>`;
+      return { pad: [14, 14], html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.imageRight ? textCell + imgCell : imgCell + textCell}</tr></table>` };
+    }
+    case "html":
+      return { pad: [8, 8], html: p.html || "" };
     default:
-      return "";
+      return null;
   }
 }
 
-function escapeText(t) {
-  return String(t)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+export function renderBlock(b, opts = {}) {
+  const font = FONTS[opts.font]?.css || FONTS.system.css;
+  const r = inner(b, font);
+  if (!r) return "";
+  const p = b.props || {};
+  const bg = HEX.test(String(p.blockBg || "")) ? `background:${p.blockBg};` : "";
+  if (r.raw) return `<tr>${bg ? r.raw.replace('style="', `style="${bg}`) : r.raw}</tr>`;
+  const top = p.padTop != null && p.padTop !== "" ? num(p.padTop, r.pad[0], 0, 120) : r.pad[0];
+  const bottom = p.padBottom != null && p.padBottom !== "" ? num(p.padBottom, r.pad[1], 0, 120) : r.pad[1];
+  const al = r.align ? `text-align:${r.align};` : "";
+  const hide = p.hideMobile ? ' class="cc-hide-mobile"' : "";
+  return `<tr${hide}><td style="padding:${top}px 24px ${bottom}px;${al}${bg}">${r.html}</td></tr>`;
 }
 
 export function generateHtml(blocks, opts = {}) {
-  const bg = opts.bg || "#F1F5F9";
-  const rows = (blocks || []).map(renderBlock).join("");
+  const st = { ...STYLE_DEFAULTS, ...(opts.style || {}) };
+  const bg = color(opts.bg || st.bg, STYLE_DEFAULTS.bg);
+  const card = color(st.card, "#ffffff");
+  const radius = num(st.radius, 14, 0, 32);
+  const rows = (blocks || []).map((b) => renderBlock(b, { font: st.font })).join("");
+  const pre = opts.preheader
+    ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${bg};opacity:0;">${escapeText(opts.preheader)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>\n`
+    : "";
   return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<style>@media only screen and (max-width:620px){.cc-card{width:100%!important;border-radius:0!important}.cc-col{display:block!important;width:100%!important;padding:0 0 14px!important}.cc-hide-mobile{display:none!important}}</style></head>
 <body style="margin:0;padding:0;background:${bg};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px 0;">
+${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px 0;">
 <tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+<table class="cc-card" role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:${card};border-radius:${radius}px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
 ${rows}
 </table>
 </td></tr>
@@ -141,6 +201,10 @@ export const BLOCK_DEFAULTS = {
   button: { text: "Read more", link: "https://", bg: "#7380b6", color: "#ffffff", radius: 8, align: "center" },
   divider: { color: "#E2E8F0" },
   spacer: { height: 24 },
+  quote: { text: "The best newsletter we read all month.", author: "A happy reader", accent: "#7380b6", color: "#0F172A" },
+  video: { url: "", label: "Watch the video", accent: "#7380b6", radius: 10, thumbnail: "" },
+  imagetext: { src: "", alt: "", title: "A title for this story", text: "A few lines about it. Keep it short — the button takes readers to the rest.", buttonText: "Read more", link: "https://", bg: "#7380b6", imageRight: false, radius: 8 },
+  html: { html: "<p style=\"margin:0;font-family:Arial,sans-serif;\">Your own HTML</p>" },
   social: {
     align: "center",
     size: 40,
