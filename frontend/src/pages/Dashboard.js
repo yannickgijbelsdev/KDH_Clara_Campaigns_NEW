@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { format, subDays } from "date-fns";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import AppLayout from "@/components/AppLayout";
+import LoadingSkeleton, { Bone } from "@/components/LoadingSkeleton";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { SkyIcon } from "@/components/SkyScene";
@@ -47,6 +48,9 @@ function Card({ title, action, onAction, children, i = 0, className = "", testId
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
+  // Each card shows Clara's loading shapes until its own data is in.
+  const [loaded, setLoaded] = useState({ data: false, campaigns: false, trend: false });
+  const done = (k) => setLoaded((l) => ({ ...l, [k]: true }));
   const [trend, setTrend] = useState(null);
   const [query, setQuery] = useState("");
   const [hidden, setHidden] = useState(() => new Set());
@@ -55,11 +59,11 @@ export default function Dashboard() {
   const { user, can } = useAuth();
 
   useEffect(() => {
-    api.get("/dashboard").then((r) => setData(r.data)).catch(() => {});
-    api.get("/campaigns").then((r) => setCampaigns(r.data)).catch(() => {});
+    api.get("/dashboard").then((r) => setData(r.data)).catch(() => {}).finally(() => done("data"));
+    api.get("/campaigns").then((r) => setCampaigns(r.data)).catch(() => {}).finally(() => done("campaigns"));
     const to = format(new Date(), "yyyy-MM-dd");
     const from = format(subDays(new Date(), 29), "yyyy-MM-dd");
-    api.get(`/analytics?from=${from}&to=${to}`).then((r) => setTrend(r.data)).catch(() => {});
+    api.get(`/analytics?from=${from}&to=${to}`).then((r) => setTrend(r.data)).catch(() => {}).finally(() => done("trend"));
     const t = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(t);
   }, []);
@@ -108,7 +112,16 @@ export default function Dashboard() {
           </div>
         </motion.header>
 
-        {!attention.length ? (
+        {!(loaded.data && loaded.campaigns) ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="status" aria-label="Loading" data-testid="dashboard-attention-loading">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="p-4 rounded-[22px] bg-white clara-soft space-y-2.5">
+                <Bone className="h-5 w-10 rounded-lg" />
+                <Bone className="h-2.5 w-28 rounded-full" />
+              </div>
+            ))}
+          </div>
+        ) : !attention.length ? (
           <motion.div {...rise(1)} className="px-1 text-sm text-slate-500" data-testid="dashboard-all-clear">Nothing needs your attention right now.</motion.div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="dashboard-attention">
@@ -126,13 +139,25 @@ export default function Dashboard() {
 
         <Card title="Last 30 days" action="Analytics" onAction={() => navigate("/analytics")} i={4} testId="dashboard-trend">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+            {loaded.trend && loaded.data ? (<>
             <LegendChips keys={["sent", "opened", "clicked"]} totals={totals30} hidden={hidden} onToggle={toggle} />
             <div className="flex items-center gap-4">
               <RateRing value={data?.open_rate} color={SERIES.opened.color} label="opened" size={68} />
               <RateRing value={data?.click_rate} color={SERIES.clicked.color} label="clicked" size={68} />
             </div>
+            </>) : (<>
+              <div className="flex gap-2">{[0, 1, 2].map((i) => <Bone key={i} className="h-8 w-24 rounded-full" />)}</div>
+              <div className="flex gap-4"><Bone className="w-[68px] h-[68px] rounded-full" /><Bone className="w-[68px] h-[68px] rounded-full" /></div>
+            </>)}
           </div>
-          {totals30.sent || totals30.opened ? (
+          {!loaded.trend ? (
+            <div className="relative h-[240px]" role="status" aria-label="Loading">
+              <Bone className="absolute inset-x-0 bottom-0 h-full rounded-2xl opacity-60" />
+              <div className="absolute inset-x-6 bottom-6 flex items-end gap-2 h-[70%]">
+                {[38, 62, 30, 80, 46, 70, 34, 90, 55, 40, 68, 50].map((h, k) => <Bone key={k} className="flex-1 rounded-t-lg" style={{ height: `${h}%` }} />)}
+              </div>
+            </div>
+          ) : totals30.sent || totals30.opened ? (
             <ResponsiveContainer width="100%" height={240}>
               <AreaChart data={series} margin={{ left: -18, right: 6, top: 6, bottom: 0 }}>
                 <defs>
@@ -161,7 +186,9 @@ export default function Dashboard() {
               <input data-testid="dashboard-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search campaigns…"
                 className="w-full h-10 pl-10 pr-3 text-sm rounded-full border border-slate-200 outline-none" />
             </div>
-            {!campaigns.length ? (
+            {!loaded.campaigns ? (
+              <LoadingSkeleton rows={4} className="-mx-4" />
+            ) : !campaigns.length ? (
               <div className="clara-well px-4 py-10 text-center text-sm text-slate-500">
                 No campaigns yet. Create your first newsletter.
               </div>
@@ -197,6 +224,13 @@ export default function Dashboard() {
           </Card>
 
           <Card title="Audience" action="Contacts" onAction={() => navigate("/contacts")} i={6} testId="dashboard-audience">
+            {!(loaded.data && loaded.trend) ? (
+              <div className="space-y-4" role="status" aria-label="Loading">
+                <div className="flex items-end justify-between"><Bone className="h-9 w-28 rounded-xl" /><Bone className="h-4 w-12 rounded-full" /></div>
+                <Bone className="h-14 w-full rounded-xl" />
+                <div className="grid grid-cols-2 gap-2"><Bone className="h-[62px] rounded-2xl" /><Bone className="h-[62px] rounded-2xl" /></div>
+              </div>
+            ) : (<>
             <div className="flex items-end justify-between gap-4">
               <div>
                 <div className="text-[34px] leading-none font-bold tracking-tight text-slate-900 tabular-nums">{(data?.total_contacts ?? 0).toLocaleString("en-GB")}</div>
@@ -218,6 +252,7 @@ export default function Dashboard() {
                 <div className="text-[11.5px] text-slate-500">emails sent</div>
               </div>
             </div>
+            </>)}
           </Card>
         </div>
       </div>

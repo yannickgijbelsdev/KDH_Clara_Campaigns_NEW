@@ -3,6 +3,7 @@ import AppLayout from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { toast } from "sonner";
 import { Loader2, Save, Send } from "lucide-react";
+import { Bone } from "@/components/LoadingSkeleton";
 
 const SECURITY_OPTIONS = [
   { value: "starttls", label: "STARTTLS (port 587)" },
@@ -110,7 +111,13 @@ export default function Integrations() {
 
           <div className="p-6">
             {loading ? (
-              <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+              <div className="space-y-4" role="status" aria-label="Loading">
+                <div className="flex flex-wrap gap-2">{[0, 1, 2, 3].map((i) => <Bone key={i} className="h-10 w-28 rounded-full" />)}</div>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="space-y-2"><Bone className="h-2.5 w-20 rounded-full" /><Bone className="h-11 w-full rounded-xl" /></div>)}
+                </div>
+                <div className="flex gap-2"><Bone className="h-10 w-24 rounded-full" /><Bone className="h-10 w-36 rounded-full" /></div>
+              </div>
             ) : (
               <>
                 {!cfg.configured && (

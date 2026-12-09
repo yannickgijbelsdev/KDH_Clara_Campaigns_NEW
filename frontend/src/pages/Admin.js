@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import AppLayout, { PageTabs } from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
+import { Bone } from "@/components/LoadingSkeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
@@ -21,9 +22,12 @@ export default function Admin() {
   const [savingEdit, setSavingEdit] = useState(false);
   const confirm = useConfirm();
 
+  const [loaded, setLoaded] = useState(false);
   const load = () => {
-    api.get("/admin/users").then((r) => setUsers(r.data)).catch(() => {});
-    api.get("/companies").then((r) => setCompanies(r.data)).catch(() => {});
+    Promise.allSettled([
+      api.get("/admin/users").then((r) => setUsers(r.data)),
+      api.get("/admin/companies").then((r) => setCompanies(r.data)).catch(() => api.get("/companies").then((r) => setCompanies(r.data))),
+    ]).finally(() => setLoaded(true));
   };
   useEffect(() => { if (user?.role === "admin") load(); }, [user]);
 
@@ -136,7 +140,13 @@ export default function Admin() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {!users.length && (
+              {!loaded && [0, 1, 2, 3].map((i) => (
+                <tr key={`skel-${i}`} aria-hidden="true">
+                  <td className="px-6 py-3.5"><div className="flex items-center gap-3"><Bone className="w-9 h-9 rounded-full" /><div className="space-y-2"><Bone className="h-3 w-32 rounded-full" /><Bone className="h-2.5 w-44 rounded-full" /></div></div></td>
+                  {[0, 1, 2, 3, 4].map((k) => <td key={k} className="px-6 py-3.5"><Bone className="h-6 w-20 rounded-full" /></td>)}
+                </tr>
+              ))}
+              {loaded && !users.length && (
                 <tr><td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">No users yet.</td></tr>
               )}
               {users.map((u, i) => (

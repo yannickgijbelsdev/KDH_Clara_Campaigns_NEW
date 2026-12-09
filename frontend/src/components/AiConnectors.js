@@ -5,6 +5,7 @@ import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ConfirmDialog";
 import api, { formatApiErrorDetail } from "@/lib/api";
+import { Bone } from "@/components/LoadingSkeleton";
 
 /*
  * Personal AI connector (MCP), the same as in Clara: each person connects
@@ -295,7 +296,15 @@ export default function AiConnectors({ className = "rounded-[28px] bg-white clar
       </div>
 
       {tokens === null ? (
-        <div className="h-16 flex items-center text-slate-400"><Loader2 className="w-4 h-4 animate-spin" /></div>
+        <div className="mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100" role="status" aria-label="Loading">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+              <Bone className="w-9 h-9 rounded-xl shrink-0" />
+              <div className="flex-1 space-y-2"><Bone className="h-3 w-32 rounded-full" /><Bone className="h-2.5 w-52 rounded-full" /></div>
+              <Bone className="w-16 h-8 rounded-full" />
+            </div>
+          ))}
+        </div>
       ) : tokens.length > 0 && (
         <div className="mt-5 divide-y divide-slate-100 rounded-2xl border border-slate-200" data-testid="mcp-connectors">
           {tokens.map((t) => {

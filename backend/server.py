@@ -959,9 +959,14 @@ async def admin_users(user=Depends(A.get_current_user)):
 @api.get("/admin/companies")
 async def admin_companies(user=Depends(A.get_current_user)):
     require_admin(user)
-    rows = await db.companies.find({}).sort("created_at", 1).to_list(2000)
-    return [{"id": str(c["_id"]), "name": c.get("name"), "owner_id": c.get("owner_id"),
-             "members": len(c.get("member_ids") or [])} for c in rows]
+    rows = await db.companies.find({}, {"name": 1, "owner_id": 1, "member_ids": 1}).sort("created_at", 1).to_list(2000)
+    out = []
+    for c in rows:
+        cid = str(c["_id"])
+        out.append({"id": cid, "name": c.get("name"), "owner_id": c.get("owner_id"), "members": len(c.get("member_ids") or []),
+                    "campaigns": await db.campaigns.count_documents({"company_id": cid}),
+                    "contacts": await db.contacts.count_documents({"company_id": cid})})
+    return out
 
 
 @api.patch("/admin/users/{user_id}/companies")

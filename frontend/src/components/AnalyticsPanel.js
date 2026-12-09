@@ -1,10 +1,11 @@
+import { Bone } from "@/components/LoadingSkeleton";
 import { useEffect, useMemo, useState } from "react";
 import { format, subDays, parseISO } from "date-fns";
 import {
   AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
-import { Send, Loader2 } from "lucide-react";
+import { Send } from "lucide-react";
 import api from "@/lib/api";
 import { PageTabs } from "@/components/AppLayout";
 import { ChartTooltip, LegendChips, Gradient, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
@@ -175,7 +176,26 @@ export default function AnalyticsPanel() {
       </div>
 
       {loading && !data ? (
-        <div className="flex items-center justify-center py-20 text-slate-400"><Loader2 className="h-6 w-6 animate-spin" /></div>
+        <div className="space-y-5" role="status" aria-label="Loading" data-testid="analytics-loading">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-[22px] bg-white clara-soft p-4 space-y-3">
+                <Bone className="h-2.5 w-24 rounded-full" />
+                <Bone className="h-7 w-16 rounded-lg" />
+                <Bone className="h-8 w-full rounded-lg" />
+              </div>
+            ))}
+          </div>
+          <div className="rounded-[28px] bg-white clara-soft p-6">
+            <Bone className="h-3.5 w-40 rounded-full mb-5" />
+            <div className="flex items-end gap-2 h-56">
+              {[30, 52, 40, 70, 45, 82, 36, 64, 48, 74, 42, 58, 66, 38].map((h, k) => <Bone key={k} className="flex-1 rounded-t-lg" style={{ height: `${h}%` }} />)}
+            </div>
+          </div>
+          <div className="grid lg:grid-cols-2 gap-5">
+            {[0, 1].map((i) => <div key={i} className="rounded-[28px] bg-white clara-soft p-6 space-y-4"><Bone className="h-3.5 w-32 rounded-full" /><Bone className="h-40 w-full rounded-2xl" /></div>)}
+          </div>
+        </div>
       ) : !data ? (
         <div className="text-center py-16 text-slate-400 text-sm">Couldn't load analytics.</div>
       ) : (

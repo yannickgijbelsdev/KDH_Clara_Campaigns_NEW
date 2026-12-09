@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AppLayout, { PageTabs } from "@/components/AppLayout";
+import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useAuth } from "@/context/AuthContext";
 
 import api, { formatApiErrorDetail } from "@/lib/api";
@@ -33,7 +34,8 @@ export default function Contacts() {
   const [analyzing, setAnalyzing] = useState(false);
   const confirm = useConfirm();
 
-  const load = () => api.get("/contacts").then((r) => setContacts(r.data)).catch(() => {});
+  const [loaded, setLoaded] = useState(false);
+  const load = () => api.get("/contacts").then((r) => setContacts(r.data)).catch(() => {}).finally(() => setLoaded(true));
   useEffect(() => {
     load();
     api.get("/categories").then((r) => {
@@ -254,7 +256,7 @@ export default function Contacts() {
   }
 
   return (
-    <AppLayout title="Contacts" subtitle={`${contacts.length} recipient(s)`} actions={actions}>
+    <AppLayout title="Contacts" subtitle={loaded ? `${contacts.length} recipient(s)` : " "} actions={actions}>
       <BearLoader open={importing} label="Importing your contacts…" />
       <div className="mb-5 flex items-center gap-3 flex-wrap">
         <PageTabs value={group} onChange={setGroup}
@@ -267,7 +269,9 @@ export default function Contacts() {
       </div>
 
       <div className="bg-white rounded-[22px] clara-soft overflow-hidden">
-        {!filtered.length ? (
+        {!loaded ? (
+          <LoadingSkeleton rows={6} />
+        ) : !filtered.length ? (
           <div className="p-16 text-center text-slate-400">
             <p className="text-sm">No contacts yet. Add one or import a CSV.</p>
           </div>

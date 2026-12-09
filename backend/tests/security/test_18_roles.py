@@ -127,3 +127,13 @@ def test_every_unlisted_write_route_is_closed_to_editors():
     assert R.right_for("POST", "/api/some/new/route") == "manage"
     assert R.right_for("GET", "/api/some/new/route") == "read"
     assert not R.can("editor", "manage") and not R.can("viewer", "contacts")
+
+
+def test_admin_workspace_list_keeps_owner_and_counts(client, db, make_user, login):
+    owner = _signed_in(make_user, login)
+    ws = str(asyncio.run(db.companies.find_one({"owner_id": _uid(db, owner)}))["_id"])
+    client.cookies.clear()
+    email, pw, secret = make_user(role="admin")
+    login(email, pw, secret)
+    rows = {c["id"]: c for c in client.get("/api/admin/companies", headers={"Origin": FRONT}).json()}
+    assert rows[ws]["owner_id"] == _uid(db, owner) and rows[ws]["campaigns"] == 0 and "api_key" not in rows[ws]

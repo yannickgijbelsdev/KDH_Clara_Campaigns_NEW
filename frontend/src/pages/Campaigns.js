@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { formatDistanceToNow, format } from "date-fns";
 import AppLayout, { PrimaryButton, avatarUrl } from "@/components/AppLayout";
+import { Bone } from "@/components/LoadingSkeleton";
 import { useAuth } from "@/context/AuthContext";
 
 import api, { formatApiErrorDetail } from "@/lib/api";
@@ -85,11 +86,12 @@ const absDate = (iso) => { try { return format(new Date(iso), "d MMM yyyy"); } c
 
 export default function Campaigns() {
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const navigate = useNavigate();
   const confirm = useConfirm();
   const { can } = useAuth();
 
-  const load = () => api.get("/campaigns").then((r) => setItems(r.data)).catch(() => {});
+  const load = () => api.get("/campaigns").then((r) => setItems(r.data)).catch(() => {}).finally(() => setLoaded(true));
   useEffect(() => { load(); }, []);
 
   const remove = async (id, e) => {
@@ -117,9 +119,23 @@ export default function Campaigns() {
   };
 
   return (
-    <AppLayout title="Campaigns" subtitle={`${items.length} campaign(s)`}
+    <AppLayout title="Campaigns" subtitle={loaded ? `${items.length} campaign(s)` : " "}
       actions={can("drafts") ? <PrimaryButton testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}>New campaign</PrimaryButton> : null}>
-      {!items.length ? (
+      {!loaded ? (
+        <div className="grid gap-3" role="status" aria-label="Loading" data-testid="campaigns-loading">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="rounded-[28px] bg-white clara-soft p-4 flex items-center gap-4">
+              <Bone className="w-12 h-12 rounded-2xl shrink-0" />
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <Bone className="h-3.5 rounded-full" style={{ width: `${[46, 58, 38, 52][i]}%` }} />
+                <Bone className="h-2.5 rounded-full" style={{ width: `${[30, 36, 26, 33][i]}%` }} />
+              </div>
+              <Bone className="hidden sm:block w-24 h-8 rounded-full" />
+              <Bone className="hidden sm:block w-16 h-8 rounded-full" />
+            </div>
+          ))}
+        </div>
+      ) : !items.length ? (
         <div className="bg-white rounded-xl border border-slate-200 p-16 text-center text-slate-400">
           <p className="text-sm mb-4">No campaigns created yet.</p>
           {can("drafts") && <button onClick={() => navigate("/campaigns/new")} className="bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2 rounded-full">
