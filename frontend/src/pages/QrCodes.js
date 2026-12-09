@@ -11,7 +11,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ChartTooltip, LegendChips, Gradient, Sparkline, AXIS_TICK, GRID, shortDate } from "@/components/charts";
-import api, { formatApiErrorDetail } from "@/lib/api";
+import api, { formatApiErrorDetail, BG, pollWhileVisible } from "@/lib/api";
 
 /*
  * QR codes from Clara's content library, followed in Clara Campaigns through
@@ -326,16 +326,16 @@ export function QrCodeDetail() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback((refresh = false) => {
-    setBusy(true);
-    api.get(`/qr/${id}/stats?days=${days}${refresh ? "&refresh=true" : ""}`)
+  const load = useCallback((refresh = false, background = false) => {
+    if (!background) setBusy(true);
+    api.get(`/qr/${id}/stats?days=${days}${refresh ? "&refresh=true" : ""}`, background ? BG : undefined)
       .then(({ data }) => { setData(data); setError(""); })
       .catch((e) => { if (e.response?.status === 404) navigate("/qr"); else setError(formatApiErrorDetail(e.response?.data?.detail) || "Couldn't load the scans."); })
       .finally(() => setBusy(false));
   }, [id, days, navigate]);
   useEffect(() => { load(); }, [load]);
-  // Keep the numbers live while the page is open.
-  useEffect(() => { const t = setInterval(() => load(), 60000); return () => clearInterval(t); }, [load]);
+  // Keep the numbers live while you're looking at this page (quietly, no loading bar).
+  useEffect(() => pollWhileVisible(() => load(false, true), 60000), [load]);
 
   const remove = async () => {
     const ok = await confirm({ title: `Stop following “${data?.link?.name}”?`, message: "The QR code keeps working in Clara; it just disappears from Clara Campaigns.", confirmText: "Stop following" });

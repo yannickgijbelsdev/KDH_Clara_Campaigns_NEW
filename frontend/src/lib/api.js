@@ -14,18 +14,29 @@ function _emitLoading() {
 function _start() { _pending += 1; _emitLoading(); }
 function _stop() { _pending = Math.max(0, _pending - 1); _emitLoading(); }
 
+// Background refreshes (polling) pass { background: true }: they never show the loading bar.
+export const BG = { background: true };
+
 api.interceptors.request.use((config) => {
   // The session lives only in an httpOnly cookie (withCredentials above).
   const company = localStorage.getItem("clara_company");
   if (company) config.headers["X-Company-Id"] = company;
-  _start();
+  if (!config.background) _start();
   return config;
-}, (error) => { _stop(); return Promise.reject(error); });
+}, (error) => { if (!error?.config?.background) _stop(); return Promise.reject(error); });
 
 api.interceptors.response.use(
-  (res) => { _stop(); return res; },
+  (res) => {
+    if (!res.config?.background) _stop();
+    // Saving a setup setting: let the layout refresh its notices (once, quietly).
+    const m = (res.config?.method || "get").toLowerCase();
+    if (m !== "get" && /\/(company\/(smtp|branding|logo)|subscribe\/settings)/.test(res.config?.url || "")) {
+      window.dispatchEvent(new Event("clara-settings-changed"));
+    }
+    return res;
+  },
   (error) => {
-    _stop();
+    if (!error.config?.background) _stop();
     const status = error.response?.status;
     const url = error.config?.url || "";
     const isAuthCall = url.includes("/auth/");
@@ -49,3 +60,16 @@ export function formatApiErrorDetail(detail) {
 }
 
 export default api;
+
+/**
+ * Run fn every `ms` while this tab is visible; once more when you come back to it.
+ * Returns a stop function. Used for background refreshes only.
+ */
+export function pollWhileVisible(fn, ms) {
+  let timer = null;
+  const tick = () => { if (document.visibilityState === "visible") fn(); };
+  const onVis = () => { if (document.visibilityState === "visible") fn(); };
+  timer = setInterval(tick, ms);
+  document.addEventListener("visibilitychange", onVis);
+  return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVis); };
+}

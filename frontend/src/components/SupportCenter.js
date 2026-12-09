@@ -7,7 +7,7 @@ import { ChevronRight, Loader2, Paperclip, Send, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { startTour } from "@/lib/useTour";
 import { getTheme } from "@/lib/theme";
-import api, { formatApiErrorDetail } from "@/lib/api";
+import api, { formatApiErrorDetail, BG, pollWhileVisible } from "@/lib/api";
 
 /*
  * Help → Koodh Support, the same panel as Clara's. Tickets go to Clara's
@@ -283,11 +283,12 @@ function TicketView({ id, onBack }) {
   const end = useRef(null);
   const fileRef = useRef(null);
 
-  const load = useCallback(() => api.get(`/support/tickets/${id}`).then(({ data }) => setTicket(data)).catch((e) => {
+  const load = useCallback((background) => api.get(`/support/tickets/${id}`, background ? BG : undefined).then(({ data }) => setTicket(data)).catch((e) => {
+    if (background) return;
     toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Couldn't open this ticket");
     onBack();
   }), [id, onBack]);
-  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(false); return pollWhileVisible(() => load(true), 20000); }, [load]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [ticket?.messages?.length]);
 
   const send = async () => {
@@ -374,11 +375,11 @@ function TicketView({ id, onBack }) {
 export function HelpButton() {
   const [unread, setUnread] = useState(0);
   useEffect(() => {
-    const load = () => api.get("/support/status").then(({ data }) => setUnread(data.unread || 0)).catch(() => {});
+    const load = () => api.get("/support/status", BG).then(({ data }) => setUnread(data.unread || 0)).catch(() => {});
     load();
-    const t = setInterval(load, 60000);
+    const stop = pollWhileVisible(load, 120000);
     window.addEventListener("clara-support-read", load);
-    return () => { clearInterval(t); window.removeEventListener("clara-support-read", load); };
+    return () => { stop(); window.removeEventListener("clara-support-read", load); };
   }, []);
   return (
     <button type="button" onClick={() => openSupport()} data-testid="help-tour-btn"

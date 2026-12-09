@@ -66,3 +66,28 @@ def test_sending_now_lists_running_and_just_finished_sends_of_this_workspace_onl
     e2, p2, s2 = make_user()
     login(e2, p2, s2)
     assert client.get("/api/sending", headers={"Origin": FRONT}).json() == {"campaigns": []}
+
+
+def test_send_log_pages_through_everyone_200_at_a_time(client, db, make_user, login):
+    email, pw, secret = make_user()
+    login(email, pw, secret)
+    ws = str(asyncio.run(db.companies.find_one({"owner_id": _uid(db, email)}))["_id"])
+    h = {"Origin": FRONT, "X-Company-Id": ws}
+    camp = client.post("/api/campaigns", json={"name": "Big", "subject": "Hi", "html": "<p>x</p>"}, headers=h).json()
+    asyncio.run(db.campaigns.update_one({"_id": ObjectId(camp["id"])}, {"$set": {"status": "sent", "send_total": 450}}))
+    asyncio.run(db.deliveries.insert_many([
+        {"track_id": f"t{i:04d}", "campaign_id": camp["id"], "company_id": ws, "email": f"p{i}@example.com",
+         "status": "failed" if i % 50 == 0 else "sent", "created_at": f"2026-12-09T10:{i // 60:02d}:{i % 60:02d}+00:00"}
+        for i in range(450)]))
+    url = f"/api/campaigns/{camp['id']}/send-log"
+    p1 = client.get(url, headers=h).json()
+    assert (p1["page"], p1["pages"], p1["matching"], len(p1["entries"])) == (1, 3, 450, 200)
+    assert p1["entries"][0]["email"] == "p449@example.com"            # newest first
+    p3 = client.get(url, params={"page": 3}, headers=h).json()
+    assert len(p3["entries"]) == 50 and p3["entries"][-1]["email"] == "p0@example.com"
+    seen = {e["email"] for p in (1, 2, 3) for e in client.get(url, params={"page": p}, headers=h).json()["entries"]}
+    assert len(seen) == 450                                             # everyone, once
+    f = client.get(url, params={"status": "failed"}, headers=h).json()
+    assert f["matching"] == 9 and all(e["status"] == "failed" for e in f["entries"])
+    assert client.get(url, params={"status": "bogus"}, headers=h).status_code == 422
+    assert client.get(url, params={"page": 99}, headers=h).json()["page"] == 3

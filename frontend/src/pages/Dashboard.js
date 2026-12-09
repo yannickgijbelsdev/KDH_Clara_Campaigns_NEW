@@ -7,7 +7,7 @@ import AppLayout from "@/components/AppLayout";
 import LoadingSkeleton, { Bone } from "@/components/LoadingSkeleton";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { SkyIcon } from "@/components/SkyScene";
+import { SkyIcon, SkyAmbience } from "@/components/SkyScene";
 import { ChartTooltip, LegendChips, Gradient, RateRing, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
 import { ChevronRight, Search } from "lucide-react";
 
@@ -96,6 +96,8 @@ export default function Dashboard() {
     <AppLayout wide={false}>
       <div className="flex flex-col gap-8 pt-6">
         <motion.header {...rise(0)} className="relative flex flex-wrap items-end gap-5 px-1">
+          {/* Sky behind the greeting, as in Clara: sun rays, stars, shooting stars and birds by time of day */}
+          <SkyAmbience now={now} className="-inset-x-6 -top-6 -bottom-2" />
           <div className="relative min-w-0">
             <h1 className="text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
               <SkyIcon now={now} />{greeting}{firstName ? `, ${firstName}` : ""}

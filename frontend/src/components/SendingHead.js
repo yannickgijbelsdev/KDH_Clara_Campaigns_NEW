@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Check, Loader2, Send, X } from "lucide-react";
-import api from "@/lib/api";
+import api, { BG, pollWhileVisible } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import SendLog from "@/components/SendLog";
 
@@ -25,20 +25,18 @@ export function useSendingHead() {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(readDismissed);
 
-  const load = useCallback(() => api.get("/sending").then(({ data }) => setRows(data.campaigns || [])).catch(() => {}), []);
+  const load = useCallback(() => api.get("/sending", BG).then(({ data }) => setRows(data.campaigns || [])).catch(() => {}), []);
+  const anySending = rows.some((c) => c.status === "sending");
 
+  // Checked quietly: right away, after you press Send, every few seconds while something goes out,
+  // otherwise once a minute — and only while you're looking at the app.
   useEffect(() => {
-    let timer;
-    let alive = true;
-    const tick = async () => {
-      await load();
-      if (alive) timer = setTimeout(tick, document.hidden ? 30000 : 4000);
-    };
-    tick();
+    load();
     const now = () => load();
     window.addEventListener("clara-sending", now);
-    return () => { alive = false; clearTimeout(timer); window.removeEventListener("clara-sending", now); };
+    return () => window.removeEventListener("clara-sending", now);
   }, [load, activeCompany]);
+  useEffect(() => pollWhileVisible(load, anySending ? 4000 : 60000), [load, anySending, activeCompany]);
 
   const visible = rows.filter((c) => c.status === "sending" || !dismissed.includes(c.id));
   const sending = visible.some((c) => c.status === "sending");

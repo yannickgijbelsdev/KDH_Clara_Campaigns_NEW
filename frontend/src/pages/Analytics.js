@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import AppLayout, { HeaderButton } from "@/components/AppLayout";
 import { RateRing, SERIES } from "@/components/charts";
-import api from "@/lib/api";
+import api, { BG, pollWhileVisible } from "@/lib/api";
 import { Send, MailOpen, MousePointerClick, RefreshCw } from "lucide-react";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import SendLog from "@/components/SendLog";
@@ -20,12 +20,12 @@ export default function Analytics() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
 
-  const load = () => api.get(`/campaigns/${id}/stats`).then((r) => { setData(r.data); setFailed(false); }).catch(() => setFailed(true));
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [id]);
+  const load = (background) => api.get(`/campaigns/${id}/stats`, background ? BG : undefined)
+    .then((r) => { setData(r.data); setFailed(false); }).catch(() => { if (!background) setFailed(true); });
+  const sending = data?.campaign?.status === "sending";
+  useEffect(() => { load(false); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Quietly keep the numbers current while you're looking: fast while it's going out, slower after.
+  useEffect(() => pollWhileVisible(() => load(true), sending ? 5000 : 30000), [id, sending]); // eslint-disable-line react-hooks/exhaustive-deps
   const showLoader = useLoadingGate(!!data || failed);
 
   if (showLoader) return <AppLayout title="Analytics"><LoadingSkeleton variant="page" /></AppLayout>;
@@ -55,7 +55,7 @@ export default function Analytics() {
         <HeaderButton icon={RefreshCw} onClick={load} aria-label="Refresh" />
       </>}>
 
-      <SendLog campaignId={id} onFinished={load} />
+      <SendLog campaignId={id} onFinished={() => load(true)} />
 
       <div className="grid lg:grid-cols-3 gap-5 mb-5">
         {/* Funnel: how many recipients made it to each step */}
@@ -87,7 +87,7 @@ export default function Analytics() {
             <RateRing value={t.open_rate} color={SERIES.opened.color} label="opened" size={96} />
             <RateRing value={t.click_rate} color={SERIES.clicked.color} label="clicked" size={96} />
           </div>
-          <p className="text-[13px] text-slate-500 text-center">Updates every few seconds while recipients open and click.</p>
+          <p className="text-[13px] text-slate-500 text-center">Updates by itself while you have this page open.</p>
         </section>
       </div>
 

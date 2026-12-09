@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2, X } from "lucide-react";
-import api from "@/lib/api";
+import api, { BG } from "@/lib/api";
 
 /*
  * Live send log: which newsletter goes to which address, and when.
@@ -39,34 +39,48 @@ function StatusIcon({ status }) {
 
 export default function SendLog({ campaignId, onFinished, compact = false }) {
   const [log, setLog] = useState(null);
-  const [all, setAll] = useState(false);
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState("");
+  const [busy, setBusy] = useState(false);
   const wasSending = useRef(false);
+  const listRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
     let timer = null;
+    let first = true;
     const load = async () => {
+      if (document.visibilityState !== "visible" && !first) { timer = setTimeout(load, 2000); return; }
       try {
-        const { data } = await api.get(`/campaigns/${campaignId}/send-log`);
+        const { data } = await api.get(`/campaigns/${campaignId}/send-log`, { ...(first ? {} : BG), params: { page, status: filter || undefined } });
+        first = false;
         if (!alive) return;
         setLog(data);
         const sending = data.campaign.status === "sending";
         if (sending) wasSending.current = true;
         else if (wasSending.current) { wasSending.current = false; onFinished && onFinished(data); }
-        timer = setTimeout(load, sending ? 1200 : 15000);
+        setBusy(false);
+        // Only keep refreshing while it's going out (and you're on the first page, where new ones appear).
+        if (sending && page === 1) timer = setTimeout(load, 1200);
       } catch {
+        first = false;
         if (alive) timer = setTimeout(load, 5000);
       }
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [campaignId, page, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (p) => { setBusy(true); setPage(p); listRef.current?.scrollTo({ top: 0 }); };
+  const pick = (f) => { setBusy(true); setFilter(f); setPage(1); listRef.current?.scrollTo({ top: 0 }); };
 
   if (!log || (!log.total && log.campaign.status !== "sending")) return null;
   const sending = log.campaign.status === "sending";
   const done = log.sent + log.failed;
   const pct = log.total ? Math.round((done / log.total) * 100) : 0;
-  const shown = all || sending ? log.entries : log.entries.slice(0, 8);
+  const shown = log.entries;
+  const from = log.matching ? (log.page - 1) * log.per_page + 1 : 0;
+  const to = Math.min(log.matching || 0, log.page * log.per_page);
 
   return (
     <section className={compact ? "" : "rounded-[28px] bg-white clara-soft p-6 mb-5"} data-testid="send-log">
@@ -97,8 +111,24 @@ export default function SendLog({ campaignId, onFinished, compact = false }) {
       </div>
       <div className="mt-1 text-[11px] text-slate-400 text-right tabular-nums">{pct}%</div>
 
-      <div className="mt-3 rounded-2xl border border-slate-100 overflow-hidden" data-testid="send-log-list">
-        <div className={`${compact ? "max-h-[260px]" : "max-h-[360px]"} overflow-y-auto divide-y divide-slate-100`}>
+      {/* Filter and position */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-0.5" role="radiogroup" aria-label="Show">
+          {[["", "All", log.sent + log.failed + log.sending], ["sent", "Sent", log.sent], ["failed", "Failed", log.failed]].map(([k, l, n]) => (
+            <button key={k || "all"} type="button" role="radio" aria-checked={filter === k} onClick={() => pick(k)} data-testid={`send-log-filter-${k || "all"}`}
+              className={`h-7 px-3 rounded-full text-xs font-medium tabular-nums transition-colors ${filter === k ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>
+              {l} <span className="opacity-60">{n}</span>
+            </button>
+          ))}
+        </div>
+        {busy && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+        <span className="ml-auto text-[12px] text-slate-500 tabular-nums" data-testid="send-log-range">
+          {log.matching ? `${from}–${to} of ${log.matching}` : "Nothing here"}
+        </span>
+      </div>
+
+      <div className="mt-2 rounded-2xl border border-slate-100 overflow-hidden" data-testid="send-log-list">
+        <div ref={listRef} className={`${compact ? "max-h-[260px]" : "max-h-[520px]"} overflow-y-auto divide-y divide-slate-100`}>
           <AnimatePresence initial={false}>
             {shown.map((e) => (
               <motion.div key={e.id} layout initial={{ opacity: 0, y: -8, backgroundColor: "rgba(115,128,182,0.10)" }}
@@ -123,10 +153,22 @@ export default function SendLog({ campaignId, onFinished, compact = false }) {
           )}
         </div>
       </div>
-      {!sending && log.entries.length > 8 && (
-        <button type="button" onClick={() => setAll((a) => !a)} className="mt-2 text-xs text-[var(--clara-link)] hover:underline">
-          {all ? "Show less" : `Show the last ${log.entries.length}`}
-        </button>
+      {log.pages > 1 && (
+        <nav className="mt-3 flex items-center justify-center gap-1" aria-label="Pages" data-testid="send-log-pages">
+          <button type="button" onClick={() => go(log.page - 1)} disabled={log.page <= 1 || busy}
+            className="h-8 px-3 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-30" data-testid="send-log-prev">Previous</button>
+          {Array.from({ length: log.pages }, (_, k) => k + 1)
+            .filter((n) => n === 1 || n === log.pages || Math.abs(n - log.page) <= 1)
+            .map((n, idx, arr) => (
+              <span key={n} className="flex items-center">
+                {idx > 0 && n - arr[idx - 1] > 1 && <span className="px-1 text-xs text-slate-400">…</span>}
+                <button type="button" onClick={() => go(n)} disabled={busy} aria-current={n === log.page ? "page" : undefined}
+                  className={`min-w-8 h-8 px-2 rounded-full text-xs font-medium tabular-nums ${n === log.page ? "bg-[#7380b6] text-white" : "text-slate-700 hover:bg-slate-100"}`}>{n}</button>
+              </span>
+            ))}
+          <button type="button" onClick={() => go(log.page + 1)} disabled={log.page >= log.pages || busy}
+            className="h-8 px-3 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-30" data-testid="send-log-next">Next</button>
+        </nav>
       )}
     </section>
   );

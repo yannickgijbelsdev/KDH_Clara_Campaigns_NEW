@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import api from '@/lib/api';
+import api, { BG, pollWhileVisible } from '@/lib/api';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Plug, RefreshCw, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -104,13 +104,10 @@ function AppLogo({ client, size = 48 }) {
 function useMcpStatus() {
   const [status, setStatus] = useState(null);
   const load = useCallback(() => {
-    api.get('/mcp/status').then(({ data }) => setStatus(data)).catch(() => {});
+    api.get('/mcp/status', BG).then(({ data }) => setStatus(data)).catch(() => {});
   }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, status?.active ? 5000 : 15000);
-    return () => clearInterval(t);
-  }, [load, status?.active]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => pollWhileVisible(load, status?.active ? 5000 : 60000), [load, status?.active]);
   return status;
 }
 

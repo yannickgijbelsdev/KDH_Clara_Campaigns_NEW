@@ -1568,17 +1568,25 @@ def _mask_email(e: str) -> str:
     return f"{name[:1]}•••@{domain}" if domain else "•••"
 
 
+SEND_LOG_PAGE = 200
+
+
 @api.get("/campaigns/{campaign_id}/send-log")
-async def campaign_send_log(campaign_id: str, s=Depends(scope)):
-    """Live log while a newsletter goes out: who it went to, when, and whether it worked. Newest first."""
+async def campaign_send_log(campaign_id: str, page: int = Query(1, ge=1, le=10000),
+                            status: str = Query("", pattern="^(|sent|failed|sending)$"), s=Depends(scope)):
+    """Who it went to, when, and whether it worked. Newest first, 200 per page (optionally only sent or failed)."""
     campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]},
                                            {"name": 1, "subject": 1, "status": 1, "send_total": 1, "send_started_at": 1, "sent_at": 1, "send_mode": 1})
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
     q = {"campaign_id": campaign_id, "company_id": s["company_id"]}
     counts = {k: await db.deliveries.count_documents({**q, "status": k}) for k in ("sending", "sent", "failed")}
-    rows = await db.deliveries.find(q, {"track_id": 1, "email": 1, "name": 1, "status": 1, "created_at": 1, "sent_at": 1, "error": 1}) \
-        .sort("_id", -1).to_list(200)
+    listed = {**q, "status": status} if status else q
+    matching = await db.deliveries.count_documents(listed)
+    pages = max(1, -(-matching // SEND_LOG_PAGE))
+    page = min(page, pages)
+    rows = await db.deliveries.find(listed, {"track_id": 1, "email": 1, "name": 1, "status": 1, "created_at": 1, "sent_at": 1, "error": 1}) \
+        .sort("_id", -1).skip((page - 1) * SEND_LOG_PAGE).limit(SEND_LOG_PAGE).to_list(SEND_LOG_PAGE)
     show = R.can(s["role"], "contacts")
     details = R.can(s["role"], "manage")
     entries = []
@@ -1599,6 +1607,7 @@ async def campaign_send_log(campaign_id: str, s=Depends(scope)):
                      "started_at": campaign.get("send_started_at"), "finished_at": campaign.get("sent_at"), "mode": campaign.get("send_mode")},
         "total": total, "sent": counts["sent"], "failed": counts["failed"], "sending": counts["sending"],
         "queued": max(0, total - sum(counts.values())), "entries": entries,
+        "page": page, "pages": pages, "per_page": SEND_LOG_PAGE, "matching": matching, "filter": status,
     }
 
 

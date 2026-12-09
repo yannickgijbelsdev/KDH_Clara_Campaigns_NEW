@@ -2,7 +2,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { Fragment, useEffect, useState, useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
-import api, { formatApiErrorDetail, API } from "@/lib/api";
+import api, { formatApiErrorDetail, API, BG } from "@/lib/api";
 import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import McpChatHead from "@/components/McpChatHead";
@@ -375,6 +375,9 @@ export function HeaderButton({ primary = false, icon: Icon, children, className 
 
 /* ---------- Layout ---------- */
 
+// Shared between page changes, so the layout doesn't fetch the same setup state on every page.
+const SETUP_CACHE = { key: null, smtp: null, apiCfg: null, branding: null };
+
 export default function AppLayout({ children, title, subtitle, actions, wide }) {
   const { user, can } = useAuth();
   const sendingHead = useSendingHead();
@@ -420,11 +423,26 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
     return () => clearTimeout(t);
   }, [user, location.pathname]);
 
+  // Setup state for the notices and menu checks: fetched quietly, once per workspace,
+  // and again only after you save one of those settings (not on every page you open).
+  const { activeCompany } = useAuth();
   useEffect(() => {
-    api.get("/company/smtp").then((r) => setSmtp(r.data)).catch(() => {});
-    api.get("/subscribe/settings").then((r) => setApiCfg(r.data)).catch(() => {});
-    api.get("/company/branding").then((r) => setBranding(r.data)).catch(() => {});
-  }, []);
+    const load = (force) => {
+      const key = activeCompany || "-";
+      if (!force && SETUP_CACHE.key === key) {
+        setSmtp(SETUP_CACHE.smtp); setApiCfg(SETUP_CACHE.apiCfg); setBranding(SETUP_CACHE.branding);
+        return;
+      }
+      SETUP_CACHE.key = key;
+      api.get("/company/smtp", BG).then((r) => { SETUP_CACHE.smtp = r.data; setSmtp(r.data); }).catch(() => {});
+      api.get("/subscribe/settings", BG).then((r) => { SETUP_CACHE.apiCfg = r.data; setApiCfg(r.data); }).catch(() => {});
+      api.get("/company/branding", BG).then((r) => { SETUP_CACHE.branding = r.data; setBranding(r.data); }).catch(() => {});
+    };
+    load(false);
+    const changed = () => load(true);
+    window.addEventListener("clara-settings-changed", changed);
+    return () => window.removeEventListener("clara-settings-changed", changed);
+  }, [activeCompany]);
 
   // A menu item shows a check when that area is correctly configured.
   const setupOk = {
