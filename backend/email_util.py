@@ -4,6 +4,8 @@ import ipaddress
 import logging
 import html as _html
 import httpx
+import asyncio
+import socket
 import aiosmtplib
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -230,6 +232,30 @@ def reset_email_html(name, reset_url):
 
 
 
+async def _company_smtp(cfg, use_tls: bool, port: int, timeout: int):
+    """An SMTP client for a company's own server, connected to an address we checked ourselves.
+
+    We resolve the host once, refuse it unless every address is public, and connect to that
+    address. The host name is still used for TLS, so the certificate is checked as usual.
+    """
+    import security as SEC  # here, to keep email_util importable on its own
+    host = cfg["host"]
+    addrs = await asyncio.to_thread(SEC.smtp_addresses, host, port)
+    loop = asyncio.get_running_loop()
+    last = None
+    for family, sockaddr in addrs:
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        sock.setblocking(False)
+        try:
+            await asyncio.wait_for(loop.sock_connect(sock, sockaddr), timeout)
+        except Exception as exc:
+            sock.close()
+            last = exc
+            continue
+        return aiosmtplib.SMTP(hostname=host, sock=sock, use_tls=use_tls, start_tls=False, timeout=timeout)
+    raise ConnectionError(f"Could not connect to {host}:{port}") from last
+
+
 async def send_newsletter_via_smtp(*, cfg, subject, html, to_email, to_name=None):
     """Send a single newsletter email through a company's own SMTP server.
     cfg keys: host, port, security (ssl|starttls|none), username, password,
@@ -248,10 +274,7 @@ async def send_newsletter_via_smtp(*, cfg, subject, html, to_email, to_name=None
     do_starttls = security == "starttls"           # upgrade after connect (usually 587)
     port = int(cfg.get("port") or (465 if use_tls else 587))
 
-    smtp = aiosmtplib.SMTP(
-        hostname=cfg["host"], port=port,
-        use_tls=use_tls, start_tls=False, timeout=30,
-    )
+    smtp = await _company_smtp(cfg, use_tls, port, 30)
     await smtp.connect()
     try:
         if do_starttls:
@@ -270,7 +293,7 @@ async def smtp_test_connection(cfg):
     use_tls = security in ("ssl", "tls")
     do_starttls = security == "starttls"
     port = int(cfg.get("port") or (465 if use_tls else 587))
-    smtp = aiosmtplib.SMTP(hostname=cfg["host"], port=port, use_tls=use_tls, start_tls=False, timeout=20)
+    smtp = await _company_smtp(cfg, use_tls, port, 20)
     await smtp.connect()
     try:
         if do_starttls:

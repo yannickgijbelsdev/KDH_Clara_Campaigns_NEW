@@ -35,6 +35,7 @@ from models import (
 import email_util
 import storage
 import security as SEC
+import roles as R
 from contextlib import asynccontextmanager
 
 
@@ -150,11 +151,16 @@ async def scope(request: Request, user=Depends(A.get_current_user)):
             "name": f"{user.get('name','My')} Workspace", "owner_id": user["id"], "created_at": now_iso(),
         })
         company = await db.companies.find_one({"_id": res.inserted_id})
-    return {"user": user, "company_id": str(company["_id"]), "company": company}
+    # The person's role in this workspace decides what this route may do.
+    role = R.workspace_role(user, company)
+    route = request.scope.get("route")
+    path = getattr(route, "path_format", None) or getattr(route, "path", None) or request.url.path
+    R.require(role, R.right_for(request.method, path), company.get("name") or "")
+    return {"user": user, "company_id": str(company["_id"]), "company": company, "role": role}
 
 
 def require_owner(s):
-    """Sensitive workspace settings: only the owner (or a platform admin)."""
+    """Sensitive workspace settings: only the owner (or a platform admin). scope() checks this too, via roles.ROUTE_RIGHTS."""
     if s["user"].get("role") != "admin" and s["company"].get("owner_id") != s["user"]["id"]:
         raise HTTPException(status_code=403, detail="Only the workspace owner can do this.")
 
@@ -466,13 +472,18 @@ async def list_companies(user=Depends(A.get_current_user)):
         q = {}
     else:
         q = {"$or": [{"owner_id": user["id"]}, {"member_ids": user["id"]}]}
-    rows = await db.companies.find(q).sort("created_at", 1).to_list(1000)
+    rows = await db.companies.find(q, {"name": 1, "owner_id": 1, "member_roles": 1, "created_at": 1}).sort("created_at", 1).to_list(1000)
     out = []
     for r in rows:
-        c = clean(r)
-        c["campaigns"] = await db.campaigns.count_documents({"company_id": c["id"]})
-        c["contacts"] = await db.contacts.count_documents({"company_id": c["id"]})
-        out.append(c)
+        # Only what the workspace switcher needs: never API keys, SMTP settings or other members.
+        cid = str(r["_id"])
+        role = R.workspace_role(user, r)
+        out.append({
+            "id": cid, "name": r.get("name"), "created_at": r.get("created_at"),
+            "role": role, "role_label": R.ROLE_LABELS[role], "rights": sorted(R.ROLE_RIGHTS[role]),
+            "campaigns": await db.campaigns.count_documents({"company_id": cid}),
+            "contacts": await db.contacts.count_documents({"company_id": cid}) if R.can(role, "read") else None,
+        })
     return out
 
 
@@ -1086,6 +1097,10 @@ def _company_smtp_cfg(company: dict):
 async def get_company_smtp(s=Depends(scope)):
     smtp = (s["company"] or {}).get("smtp") or {}
     configured = bool(smtp.get("host") and smtp.get("from_email") and smtp.get("password_enc"))
+    if not R.can(s["role"], "manage"):
+        # Editors and viewers only need to know whether mail can go out, and the time zone.
+        return {"configured": configured, "from_name": smtp.get("from_name", ""),
+                "timezone": (s["company"] or {}).get("timezone") or "UTC"}
     return {
         "host": smtp.get("host", ""),
         "port": smtp.get("port", 587),
@@ -1635,7 +1650,9 @@ async def campaign_stats(campaign_id: str, s=Depends(scope)):
         "totals": {"sent": sent, "opened": opened, "clicked": clicked, "failed": failed,
                    "open_rate": round(opened / sent * 100, 1) if sent else 0,
                    "click_rate": round(clicked / sent * 100, 1) if sent else 0},
-        "top_links": top_links, "recipients": recipients,
+        # Names and addresses only for roles that may see contacts.
+        "top_links": top_links, "recipients": recipients if R.can(s["role"], "contacts") else [],
+        "recipients_hidden": not R.can(s["role"], "contacts"),
     }
 
 

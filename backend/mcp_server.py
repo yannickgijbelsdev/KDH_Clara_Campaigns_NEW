@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 
 import auth as A
 import security as SEC
+import roles as R
 from db import db
 
 log = logging.getLogger("clara.mcp")
@@ -73,22 +74,11 @@ SCOPES = {
 }
 DEFAULT_SCOPES = ["read", "drafts"]  # only for connectors made before rights had to be chosen
 
-# What each role in a workspace allows. A connector can never do more than its
-# owner's role in that workspace, whatever rights the connector itself has.
-ROLE_SCOPES = {
-    "owner": list(SCOPES),
-    "manager": list(SCOPES),
-    "editor": ["read", "contacts", "drafts", "edit"],
-    "viewer": ["read"],
-}
-ROLE_LABELS = {"owner": "Owner", "manager": "Manager", "editor": "Editor", "viewer": "Viewer"}
-
-
-def workspace_role(user: dict, company: dict) -> str:
-    if user.get("role") == "admin" or company.get("owner_id") == user.get("id"):
-        return "owner"
-    role = (company.get("member_roles") or {}).get(user.get("id"))
-    return role if role in ROLE_SCOPES else "manager"  # members from before roles existed keep full rights
+# What each role allows comes from roles.py, the same table the web app uses.
+# A connector can never do more than its owner's role in that workspace.
+ROLE_SCOPES = {role: [x for x in SCOPES if x in rights] for role, rights in R.ROLE_RIGHTS.items()}
+ROLE_LABELS = R.ROLE_LABELS
+workspace_role = R.workspace_role
 
 
 def _hash(token: str) -> str:

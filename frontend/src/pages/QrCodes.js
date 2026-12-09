@@ -5,6 +5,8 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { toast } from "sonner";
 import { Copy, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import AppLayout, { HeaderButton, PageTabs } from "@/components/AppLayout";
+import { useAuth } from "@/context/AuthContext";
+
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -215,7 +217,7 @@ function EmptyState({ onAdd }) {
           </li>
         ))}
       </ol>
-      <button type="button" onClick={onAdd} className="mt-6 h-11 px-5 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium">Follow a QR code</button>
+      {onAdd && <button type="button" onClick={onAdd} className="mt-6 h-11 px-5 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium">Follow a QR code</button>}
     </section>
   );
 }
@@ -223,6 +225,7 @@ function EmptyState({ onAdd }) {
 /* ---------- Overview of every followed QR code ---------- */
 
 export default function QrCodes() {
+  const { can } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [days, setDays] = useState(30);
@@ -243,6 +246,7 @@ export default function QrCodes() {
   });
   useEffect(() => {
     if (!incoming) return;
+    if (!can("manage")) { toast.error("Only workspace managers can follow QR codes here."); window.history.replaceState(null, "", window.location.pathname); return; }
     setAdding(true);
     window.history.replaceState(null, "", window.location.pathname);
     if (params.get("add")) { params.delete("add"); setParams(params, { replace: true }); }
@@ -258,14 +262,14 @@ export default function QrCodes() {
     <AppLayout title="QR codes" subtitle="Scans of your QR codes from Clara's content library"
       actions={<>
         <PageTabs value={days} onChange={setDays} tabs={RANGES.map((r) => ({ ...r, testId: `qr-range-${r.id}` }))} />
-        <HeaderButton primary onClick={() => setAdding(true)} testid="qr-add-btn">Follow QR code</HeaderButton>
+        {can("manage") && <HeaderButton primary onClick={() => setAdding(true)} testid="qr-add-btn">Follow QR code</HeaderButton>}
       </>}>
       <AddDialog open={adding} onOpenChange={closeAdd} initialLink={incoming}
         onAdded={(qr) => { load(); navigate(`/qr/${qr.id}`); }} />
 
       {!data && !failed ? <LoadingSkeleton variant="page" /> : failed ? (
         <div className="clara-well py-16 text-center text-sm text-slate-500">Couldn't load your QR codes. <button className="clara-link" onClick={load}>Try again</button></div>
-      ) : !items.length ? <EmptyState onAdd={() => setAdding(true)} /> : (
+      ) : !items.length ? <EmptyState onAdd={can("manage") ? () => setAdding(true) : null} /> : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Kpi testid="qr-kpi-scans" label="Scans" value={data.period_scans} sub={`last ${days} days`} spark={daily.map((r) => r.scans)} />
@@ -313,6 +317,7 @@ export default function QrCodes() {
 /* ---------- One QR code ---------- */
 
 export function QrCodeDetail() {
+  const { can } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -352,7 +357,7 @@ export function QrCodeDetail() {
         <PageTabs value={days} onChange={setDays} tabs={RANGES} />
         <HeaderButton onClick={() => navigate("/qr")}>All QR codes</HeaderButton>
         <HeaderButton icon={RefreshCw} onClick={() => load(true)} aria-label="Refresh" disabled={busy} />
-        <HeaderButton icon={Trash2} onClick={remove} aria-label="Stop following" testid="qr-remove" />
+        {can("manage") && <HeaderButton icon={Trash2} onClick={remove} aria-label="Stop following" testid="qr-remove" />}
       </>}>
       {error && <div className="mb-6 rounded-2xl bg-red-50 text-red-700 text-sm px-4 py-3" data-testid="qr-error">{error}</div>}
       {!data ? (!error && <LoadingSkeleton variant="page" />) : (

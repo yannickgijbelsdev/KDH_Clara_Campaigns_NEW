@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AppLayout, { PageTabs } from "@/components/AppLayout";
+import { useAuth } from "@/context/AuthContext";
+
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
@@ -9,6 +11,7 @@ import { BearLoader } from "@/components/BearLoader";
 import { withMinDelay } from "@/lib/useLoadingGate";
 
 export default function Contacts() {
+  const { can, roleLabel } = useAuth();
   const [searchParams] = useSearchParams();
   const [contacts, setContacts] = useState([]);
   const [q, setQ] = useState(searchParams.get("q") || "");
@@ -224,20 +227,31 @@ export default function Contacts() {
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
         Export
       </button>
-      <button data-testid="import-csv-btn" onClick={() => setShowImport(true)}
+      {can("manage") && <button data-testid="import-csv-btn" onClick={() => setShowImport(true)}
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
         Import CSV
-      </button>
-      <button data-testid="delete-all-btn" onClick={deleteAll}
+      </button>}
+      {can("owner") && <button data-testid="delete-all-btn" onClick={deleteAll}
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
         Delete all
-      </button>
-      <button data-testid="add-contact-btn" onClick={() => setShowAdd(true)}
+      </button>}
+      {can("manage") && <button data-testid="add-contact-btn" onClick={() => setShowAdd(true)}
         className="inline-flex items-center gap-2 h-11 px-4 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
         Contact
-      </button>
+      </button>}
     </div>
   );
+
+  if (!can("contacts")) {
+    return (
+      <AppLayout title="Contacts">
+        <section className="rounded-[28px] bg-white clara-soft p-8 max-w-2xl" data-testid="contacts-no-access">
+          <h2 className="text-lg font-semibold text-slate-900">Contacts aren't available to you here</h2>
+          <p className="text-sm text-slate-500 mt-1">You're a {roleLabel} in this workspace, so names and email addresses stay hidden. Ask the workspace owner if you need them.</p>
+        </section>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout title="Contacts" subtitle={`${contacts.length} recipient(s)`} actions={actions}>
@@ -285,18 +299,18 @@ export default function Contacts() {
                   </td>
                   <td className="px-5 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <button data-testid={`edit-contact-${c.id}`} onClick={() => openEdit(c)} title="Edit contact"
+                      {can("manage") && <button data-testid={`edit-contact-${c.id}`} onClick={() => openEdit(c)} title="Edit contact"
                         className="p-1.5 text-slate-400 hover:text-[var(--clara-link)] hover:bg-[#7380b6]/10 rounded-lg transition-colors">
                         <Pencil className="h-4 w-4" />
-                      </button>
+                      </button>}
                       <button data-testid={`history-contact-${c.id}`} onClick={() => openHistory(c)} title="Campaign history"
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
                         <History className="h-4 w-4" />
                       </button>
-                      <button data-testid={`delete-contact-${c.id}`} onClick={() => remove(c.id)} title="Delete"
+                      {can("manage") && <button data-testid={`delete-contact-${c.id}`} onClick={() => remove(c.id)} title="Delete"
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
                         <Trash2 className="h-4 w-4" />
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>

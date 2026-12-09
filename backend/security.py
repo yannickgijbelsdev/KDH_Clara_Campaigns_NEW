@@ -107,14 +107,23 @@ def check_smtp_target(host: str, port: int):
         raise HTTPException(status_code=400, detail="Enter a valid SMTP port.")
     if port not in ALLOWED_SMTP_PORTS:
         raise HTTPException(status_code=400, detail="SMTP port must be 25, 465, 587 or 2525.")
+    smtp_addresses(host, port)
+    return host, port
+
+
+def smtp_addresses(host: str, port: int):
+    """Resolve an SMTP host once and return the addresses to connect to — only when all of them are public.
+
+    Connecting to exactly these addresses (instead of the name) means a DNS answer that
+    changes between this check and the connection (DNS rebinding) can't steer us inside.
+    """
     try:
-        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo((host or "").strip(), int(port), type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
     except Exception:
         raise HTTPException(status_code=400, detail="That SMTP host could not be found.")
-    addrs = {i[4][0] for i in infos}
-    if not addrs or not all(_is_public(a) for a in addrs):
+    if not infos or not all(_is_public(i[4][0]) for i in infos):
         raise HTTPException(status_code=400, detail="That SMTP host is not allowed.")
-    return host, port
+    return [(i[0], i[4]) for i in infos]
 
 
 # ---------- URLs ----------

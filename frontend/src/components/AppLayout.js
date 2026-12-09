@@ -186,7 +186,9 @@ function WorkspaceSwitcher() {
               <span className="w-8 h-8 mr-2.5 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 text-[11px] font-bold text-slate-600">{initials(c.name)}</span>
               <span className="flex flex-col min-w-0 flex-1">
                 <span className="text-sm font-semibold text-slate-900 truncate">{c.name}</span>
-                <span className="text-xs text-slate-400 truncate">{c.campaigns} campaigns · {c.contacts} contacts</span>
+                <span className="text-xs text-slate-400 truncate">
+                  {c.role && c.role !== "owner" ? `${c.role_label} · ` : ""}{c.campaigns} campaigns{c.contacts != null ? ` · ${c.contacts} contacts` : ""}
+                </span>
               </span>
               {c.id === activeCompany && <Check className="w-3.5 h-3.5 ml-auto text-[#7380b6] flex-shrink-0" />}
             </DropdownMenuItem>
@@ -372,7 +374,7 @@ export function HeaderButton({ primary = false, icon: Icon, children, className 
 /* ---------- Layout ---------- */
 
 export default function AppLayout({ children, title, subtitle, actions, wide }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [smtp, setSmtp] = useState(null);
@@ -434,14 +436,15 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
     || (location.pathname.startsWith("/settings") ? "Account & Security" : location.pathname.startsWith("/plans") ? "Plans & billing" : "");
 
   const notices = [];
-  if (smtp && !smtp.configured && location.pathname !== "/integrations" && !closed.includes("smtp")) {
+  // Setup notices only for people who may fix them.
+  if (smtp && !smtp.configured && can("manage") && location.pathname !== "/integrations" && !closed.includes("smtp")) {
     notices.push(
       <SetupNotice key="smtp" id="smtp" onClose={closeNotice} testid="simulation-banner" title="Simulation mode" onClick={() => navigate("/integrations")}>
         No mail server is set up yet, so campaigns are only previewed. Tracking and analytics still work.
       </SetupNotice>
     );
   }
-  if (apiCfg && !apiCfg.website && !["/developers", "/plans"].includes(location.pathname) && !closed.includes("api")) {
+  if (apiCfg && !apiCfg.website && can("manage") && !["/developers", "/plans"].includes(location.pathname) && !closed.includes("api")) {
     notices.push(
       <SetupNotice key="api" id="api" onClose={closeNotice} testid="api-warning-banner" title="Subscribe form not linked" onClick={() => navigate("/developers")}>
         Add your website so people can subscribe from it.

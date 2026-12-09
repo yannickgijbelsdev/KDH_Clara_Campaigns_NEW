@@ -111,9 +111,11 @@ export default function Analytics() {
 
       <section className="rounded-[28px] bg-white clara-soft overflow-hidden">
         <div className="px-6 pt-6 pb-3">
-          <h2 className="text-[15px] font-semibold text-slate-900">Recipients <span className="text-slate-400 font-normal">· {data.recipients.length}</span></h2>
+          <h2 className="text-[15px] font-semibold text-slate-900">Recipients {!data.recipients_hidden && <span className="text-slate-400 font-normal">· {data.recipients.length}</span>}</h2>
         </div>
-        {!data.recipients.length ? (
+        {data.recipients_hidden ? (
+          <div className="p-10 text-center text-slate-400 text-sm" data-testid="recipients-hidden">Names and addresses are hidden for your role in this workspace.</div>
+        ) : !data.recipients.length ? (
           <div className="p-10 text-center text-slate-400 text-sm">Not sent yet.</div>
         ) : (
           <table className="w-full text-sm">

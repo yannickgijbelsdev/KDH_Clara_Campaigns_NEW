@@ -52,7 +52,7 @@ export default function Dashboard() {
   const [hidden, setHidden] = useState(() => new Set());
   const [now, setNow] = useState(() => new Date());
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
 
   useEffect(() => {
     api.get("/dashboard").then((r) => setData(r.data)).catch(() => {});
@@ -101,8 +101,8 @@ export default function Dashboard() {
             </p>
           </div>
           <div className="relative ml-auto flex items-center gap-2">
-            <button data-testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}
-              className="h-11 px-4 rounded-full text-sm font-medium inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white">New campaign</button>
+            {can("drafts") && <button data-testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}
+              className="h-11 px-4 rounded-full text-sm font-medium inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white">New campaign</button>}
             <button onClick={() => navigate("/contacts")} className="h-11 px-4 rounded-full text-sm font-medium bg-white clara-soft text-slate-700 hover:text-slate-900">Contacts</button>
             <button onClick={() => navigate("/analytics")} className="h-11 px-4 rounded-full text-sm font-medium bg-white clara-soft text-slate-700 hover:text-slate-900">Analytics</button>
           </div>

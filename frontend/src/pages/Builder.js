@@ -12,6 +12,7 @@ import { safeHtml } from "@/lib/safeHtml";
 import * as T from "@/lib/blockTree";
 import { useConfirm } from "@/components/ConfirmDialog";
 import BlockPreview from "@/components/BlockPreview";
+import { useAuth } from "@/context/AuthContext";
 import { Trash2, ArrowUp, ArrowDown, Loader2, X, Copy, GripVertical, Undo2, Redo2, Plus, ChevronDown } from "lucide-react";
 
 const MERGE_TAGS = [
@@ -73,7 +74,10 @@ export default function Builder() {
   const { id } = useParams();
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { can, roleLabel } = useAuth();
   const isNew = !id || id === "new";
+  // Viewers only look; editors write but don't send. The server checks this as well.
+  const readOnly = isNew ? !can("drafts") : !can("edit");
 
   const [meta, setMeta] = useState({ name: "New newsletter", subject: "", preheader: "" });
   const [style, setStyle] = useState({ ...STYLE_DEFAULTS });
@@ -204,7 +208,7 @@ export default function Builder() {
 
   // Debounced autosave on any change.
   useEffect(() => {
-    if (!hydrated.current) return;
+    if (!hydrated.current || readOnly) return;
     setAutoStatus("saving");
     const t = setTimeout(() => { persist().then(() => setAutoStatus("saved")).catch(() => setAutoStatus("")); }, 1200);
     return () => clearTimeout(t);
@@ -408,14 +412,22 @@ export default function Builder() {
           </div>
           <button type="button" data-testid="preview-btn" onClick={() => setShowPreview(true)}
             className="h-10 px-4 text-sm border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">Preview</button>
-          <button type="button" data-testid="save-btn" onClick={saveManual} disabled={saving}
+          {!readOnly && <button type="button" data-testid="save-btn" onClick={saveManual} disabled={saving}
             className="h-10 px-4 inline-flex items-center gap-1.5 text-sm border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
-          <button type="button" data-testid="send-btn" onClick={async () => { if (validate() && await save()) setShowSend(true); }}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>}
+          {can("send") && !readOnly && <button type="button" data-testid="send-btn" onClick={async () => { if (validate() && await save()) setShowSend(true); }}
             className="h-10 px-5 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
-            Send</button>
+            Send</button>}
         </div>
       </div>
+
+      {(readOnly || !can("send")) && (
+        <div className="mb-4 rounded-2xl bg-[#7380b6]/10 text-[13px] text-slate-700 px-4 py-2.5" data-testid="builder-role-note">
+          {readOnly
+            ? <>You're a <b>{roleLabel}</b> in this workspace: you can look at this newsletter, but changes aren't saved.</>
+            : <>You're an <b>{roleLabel}</b> in this workspace: your changes are saved, but a manager or the owner sends the newsletter.</>}
+        </div>
+      )}
 
       {/* ── Inbox details ── */}
       <div className="bg-white rounded-[22px] clara-soft p-4 mb-4 grid lg:grid-cols-[1fr_1fr_minmax(260px,0.9fr)] gap-4 items-start" data-testid="email-details">

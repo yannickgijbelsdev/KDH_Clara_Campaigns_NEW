@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { formatDistanceToNow, format } from "date-fns";
 import AppLayout, { PrimaryButton, avatarUrl } from "@/components/AppLayout";
+import { useAuth } from "@/context/AuthContext";
+
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { Trash2 } from "lucide-react";
@@ -85,6 +87,7 @@ export default function Campaigns() {
   const [items, setItems] = useState([]);
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { can } = useAuth();
 
   const load = () => api.get("/campaigns").then((r) => setItems(r.data)).catch(() => {});
   useEffect(() => { load(); }, []);
@@ -115,13 +118,13 @@ export default function Campaigns() {
 
   return (
     <AppLayout title="Campaigns" subtitle={`${items.length} campaign(s)`}
-      actions={<PrimaryButton testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}>New campaign</PrimaryButton>}>
+      actions={can("drafts") ? <PrimaryButton testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}>New campaign</PrimaryButton> : null}>
       {!items.length ? (
         <div className="bg-white rounded-xl border border-slate-200 p-16 text-center text-slate-400">
           <p className="text-sm mb-4">No campaigns created yet.</p>
-          <button onClick={() => navigate("/campaigns/new")} className="bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2 rounded-full">
+          {can("drafts") && <button onClick={() => navigate("/campaigns/new")} className="bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2 rounded-full">
             Create your first newsletter
-          </button>
+          </button>}
         </div>
       ) : (
         <div className="grid gap-3">
@@ -166,7 +169,7 @@ export default function Campaigns() {
               </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap w-full sm:w-auto justify-end">
-                {c.status === "scheduled" && (
+                {c.status === "scheduled" && can("send") && (
                   <button data-testid={`unschedule-${c.id}`} onClick={(e) => unschedule(c.id, e)}
                     className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-sky-200 bg-sky-50 text-sky-700 rounded-full hover:bg-sky-100 transition-colors">
                     Cancel schedule
@@ -178,12 +181,12 @@ export default function Campaigns() {
                 </button>
                 <button data-testid={`edit-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}`)}
                   className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-700 transition-colors">
-                  Edit
+                  {can("edit") ? "Edit" : "View"}
                 </button>
-                <button data-testid={`delete-${c.id}`} onClick={(e) => remove(c.id, e)}
+                {can("delete") && <button data-testid={`delete-${c.id}`} onClick={(e) => remove(c.id, e)}
                   className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors" title="Delete">
                   <Trash2 className="h-[18px] w-[18px]" />
-                </button>
+                </button>}
               </div>
             </motion.div>
           ))}

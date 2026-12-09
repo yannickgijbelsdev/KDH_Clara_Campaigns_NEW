@@ -68,10 +68,17 @@ export function AuthProvider({ children }) {
     setCompanies([]);
   };
 
+  // Your role in the active workspace. The server checks every action too; this only hides what you can't do.
+  const current = companies.find((c) => c.id === activeCompany);
+  const role = current?.role || "owner";
+  const rights = current?.rights || ["read", "contacts", "drafts", "edit", "send", "delete", "manage", "owner"];
+  const can = (right) => rights.includes(right);
+
   return (
     <AuthContext.Provider value={{
       user, ready, login, logout, setUser, refreshUser,
       companies, activeCompany, setActiveCompany, loadCompanies,
+      role, roleLabel: current?.role_label || "Owner", can,
     }}>
       {children}
     </AuthContext.Provider>
