@@ -16,6 +16,9 @@ export default function Contacts() {
   const [searchParams] = useSearchParams();
   const [contacts, setContacts] = useState([]);
   const [q, setQ] = useState(searchParams.get("q") || "");
+  const [tagFilter, setTagFilter] = useState([]); // tag labels; a contact matches when it has any of them
+  const [tagMenu, setTagMenu] = useState(false);
+  const [tagQuery, setTagQuery] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(null); // contact being edited
   const [editForm, setEditForm] = useState({ email: "", first_name: "", last_name: "", company: "", tags: "", category_ids: [] });
@@ -217,10 +220,28 @@ export default function Contacts() {
   const subCount = contacts.filter((c) => !isUnsub(c) && !isPending(c)).length;
   const unsubCount = contacts.filter(isUnsub).length;
 
+  // Every tag a contact can carry (categories, own tags, where they came from), with how many have it.
+  const tagLabels = (c) => contactTags(c).filter((t) => t.kind !== "sub" && t.kind !== "unsub" && t.kind !== "pending").map((t) => t.label);
+  const allTags = (() => {
+    const m = new Map();
+    contacts.forEach((c) => tagLabels(c).forEach((l) => {
+      const kind = contactTags(c).find((t) => t.label === l)?.kind || "tag";
+      const cur = m.get(l) || { label: l, kind, count: 0 };
+      cur.count += 1;
+      m.set(l, cur);
+    }));
+    const order = { cat: 0, tag: 1, source: 2 };
+    return [...m.values()].sort((a, b) => (order[a.kind] - order[b.kind]) || a.label.localeCompare(b.label));
+  })();
+  const toggleTag = (label) => setTagFilter((f) => (f.includes(label) ? f.filter((x) => x !== label) : [...f, label]));
+
   const filtered = contacts.filter((c) => {
     if (group === "subscribed" && (isUnsub(c) || isPending(c))) return false;
     if (group === "unsubscribed" && !isUnsub(c)) return false;
-    return [c.email, c.first_name, c.last_name, c.company].join(" ").toLowerCase().includes(q.toLowerCase());
+    const labels = tagLabels(c);
+    if (tagFilter.length && !tagFilter.some((t) => labels.includes(t))) return false;
+    // The search box looks in tags too.
+    return [c.email, c.first_name, c.last_name, c.company, ...labels].join(" ").toLowerCase().includes(q.toLowerCase());
   });
 
   const actions = (
@@ -263,10 +284,58 @@ export default function Contacts() {
           tabs={[["all", "All", contacts.length], ["subscribed", "Subscribed", subCount], ["unsubscribed", "Unsubscribed", unsubCount]].map(([id, label, n]) => ({ id, label, count: n, testId: `group-tab-${id}` }))} />
         <div className="relative flex-1 min-w-[180px] max-w-sm">
           <Search className="h-4 w-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-          <input data-testid="contact-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts…"
+          <input data-testid="contact-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or tag…"
             className="h-11 pl-10 pr-4 rounded-full text-sm w-full bg-white clara-soft border-0 outline-none" />
         </div>
+        <div className="relative">
+          <button type="button" onClick={() => setTagMenu((o) => !o)} data-testid="tag-filter-btn" aria-expanded={tagMenu}
+            className={`h-11 px-4 rounded-full text-sm font-medium clara-soft inline-flex items-center gap-2 ${tagFilter.length ? "bg-[#7380b6] text-white" : "bg-white text-slate-700 hover:text-slate-900"}`}>
+            Tags{tagFilter.length ? ` · ${tagFilter.length}` : ""}
+          </button>
+          {tagMenu && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setTagMenu(false)} />
+              <div className="absolute left-0 top-12 z-40 w-72 rounded-2xl bg-white clara-soft shadow-[0_18px_50px_rgba(15,23,42,0.18)] p-2" data-testid="tag-filter-menu">
+                <input autoFocus value={tagQuery} onChange={(e) => setTagQuery(e.target.value)} placeholder="Find a tag…"
+                  className="w-full h-9 px-3 mb-1.5 rounded-xl border border-slate-200 text-sm outline-none" data-testid="tag-filter-search" />
+                <div className="max-h-72 overflow-y-auto">
+                  {allTags.filter((t) => t.label.toLowerCase().includes(tagQuery.toLowerCase())).map((t) => {
+                    const on = tagFilter.includes(t.label);
+                    return (
+                      <button key={t.label} type="button" onClick={() => toggleTag(t.label)} data-testid={`tag-option-${t.label}`}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left hover:bg-slate-50 ${on ? "bg-[#7380b6]/10" : ""}`}>
+                        <span className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${on ? "bg-[#7380b6] border-[#7380b6] text-white" : "border-slate-300"}`}>
+                          {on && <svg viewBox="0 0 12 12" className="w-3 h-3"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium truncate ${TAG_CLS[t.kind]}`}>{t.label}</span>
+                        <span className="ml-auto text-xs text-slate-400 tabular-nums">{t.count}</span>
+                      </button>
+                    );
+                  })}
+                  {!allTags.length && <p className="px-2.5 py-3 text-xs text-slate-500">No tags yet.</p>}
+                </div>
+                {tagFilter.length > 0 && (
+                  <button type="button" onClick={() => setTagFilter([])} className="mt-1.5 w-full h-8 rounded-xl text-xs text-slate-600 hover:bg-slate-50">Clear tags</button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
+      {tagFilter.length > 0 && (
+        <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5" data-testid="tag-filter-chips">
+          <span className="text-xs text-slate-500 mr-1">{filtered.length} with</span>
+          {tagFilter.map((t, i) => (
+            <span key={t} className="flex items-center gap-1.5">
+              {i > 0 && <span className="text-xs text-slate-400">or</span>}
+              <button type="button" onClick={() => toggleTag(t)} title="Remove"
+                className="h-7 pl-3 pr-2 rounded-full bg-[#7380b6]/10 text-[var(--clara-link)] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7380b6]/20">
+                {t}<X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="bg-white rounded-[22px] clara-soft overflow-hidden">
         {!loaded ? (
@@ -297,7 +366,10 @@ export default function Contacts() {
                   <td className="px-5 py-3 hidden md:table-cell">
                     <div className="flex gap-1 flex-wrap">
                       {contactTags(c).map((t, i) => (
-                        <span key={i} data-testid={`contact-tag-${c.id}`} className={`text-[11px] px-2 py-0.5 rounded-full ${TAG_CLS[t.kind]}`}>{t.label}</span>
+                        ["sub", "unsub", "pending"].includes(t.kind)
+                          ? <span key={i} data-testid={`contact-tag-${c.id}`} className={`text-[11px] px-2 py-0.5 rounded-full ${TAG_CLS[t.kind]}`}>{t.label}</span>
+                          : <button key={i} type="button" onClick={() => toggleTag(t.label)} data-testid={`contact-tag-${c.id}`} title={`Show everyone with ${t.label}`}
+                              className={`text-[11px] px-2 py-0.5 rounded-full hover:ring-1 hover:ring-[#7380b6]/50 ${TAG_CLS[t.kind]} ${tagFilter.includes(t.label) ? "ring-1 ring-[#7380b6]" : ""}`}>{t.label}</button>
                       ))}
                     </div>
                   </td>
