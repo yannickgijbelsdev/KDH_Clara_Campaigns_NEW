@@ -38,14 +38,16 @@ export const TOURS = {
 
   "/campaigns/builder": [
     { popover: { title: "The newsletter builder", description: "This is where you design your email. I'll name every control." } },
-    { element: el("campaign-name-input"), popover: { title: "Campaign name", description: "An internal name for you — recipients never see it.", side: "bottom", align: "start" } },
-    { element: el("campaign-subject-input"), popover: { title: "Subject line", description: "The subject your recipients see in their inbox.", side: "bottom", align: "start" } },
-    { element: el("mode-visual"), popover: { title: "Visual mode", description: "Build with drag-and-drop blocks — no code needed.", side: "bottom", align: "start" } },
-    { element: el("mode-html"), popover: { title: "HTML mode", description: "Prefer code? Paste or edit raw HTML here instead.", side: "bottom", align: "start" } },
-    { element: first("add-block-"), popover: { title: "Content blocks", description: "Add pre-made blocks: logo, title, text, image, button, divider and spacer. Click one to drop it in.", side: "right", align: "start" } },
-    { element: el("preview-btn"), popover: { title: "Preview", description: "See exactly how your email will look before sending.", side: "bottom", align: "end" } },
-    { element: el("save-btn"), popover: { title: "Save", description: "Saves your campaign as a draft so you can finish later.", side: "bottom", align: "end" } },
-    { element: el("send-btn"), popover: { title: "Send", description: "Choose recipients and send now — or schedule it for later.", side: "bottom", align: "end" } },
+    { element: el("campaign-subject-input"), popover: { title: "Subject", description: "Required. What recipients see in their inbox — the newsletter is named after it too.", side: "bottom", align: "start" } },
+    { element: el("campaign-preheader-input"), popover: { title: "Preview text", description: "The grey line after the subject in most inboxes. The card next to it shows how it looks.", side: "bottom", align: "start" } },
+    { element: first("add-block-"), popover: { title: "Blocks", description: "Hover a block to see what it does. Drag it into the email, or click to add it.", side: "right", align: "start" } },
+    { element: el("left-tab-layers"), popover: { title: "Layers", description: "Every block in order. Drag them to change the order.", side: "bottom", align: "start" } },
+    { element: el("left-tab-style"), popover: { title: "Style", description: "Colors, font and corners for the whole email.", side: "bottom", align: "start" } },
+    { element: el("builder-canvas"), popover: { title: "Your email", description: "Click a block to change it on the right. Drag blocks to move them; use + to add one in between.", side: "left", align: "start" } },
+    { element: el("device-mobile"), popover: { title: "Phone view", description: "Check how the email looks on a phone.", side: "bottom", align: "end" } },
+    { element: el("mode-html"), popover: { title: "HTML mode", description: "Prefer code? Edit the raw HTML instead.", side: "bottom", align: "end" } },
+    { element: el("preview-btn"), popover: { title: "Preview", description: "See exactly how your email will look, on desktop and phone.", side: "bottom", align: "end" } },
+    { element: el("send-btn"), popover: { title: "Send", description: "Choose recipients and send now — or schedule it. A subject and at least one block are required.", side: "bottom", align: "end" } },
   ],
 
   "/contacts": [

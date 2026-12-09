@@ -10,6 +10,7 @@ import { Editor as TinyEditor } from "@tinymce/tinymce-react";
 import { toast } from "sonner";
 import { safeHtml } from "@/lib/safeHtml";
 import { useConfirm } from "@/components/ConfirmDialog";
+import BlockPreview from "@/components/BlockPreview";
 import { Trash2, ArrowUp, ArrowDown, Loader2, X, Copy, GripVertical, Undo2, Redo2, Plus, ChevronDown } from "lucide-react";
 
 const MERGE_TAGS = [
@@ -90,7 +91,16 @@ export default function Builder() {
   const [loaded, setLoaded] = useState(isNew);
   const [drag, setDrag] = useState(null); // { kind: "new"|"move", type|id }
   const [dropAt, setDropAt] = useState(null);
+  const [hover, setHover] = useState(null); // { type, rect } of the block tile under the mouse
+  const hoverTimer = useRef(null);
+  const [errors, setErrors] = useState({}); // { subject, blocks }
   const hydrated = useRef(false);
+  const hoverIn = (e, type) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setHover({ type, rect }), hover ? 0 : 220);
+  };
+  const hoverOut = () => { clearTimeout(hoverTimer.current); setHover(null); };
 
   // ── Undo / redo ────────────────────────────────────────────────────────
   const past = useRef([]);
@@ -159,7 +169,7 @@ export default function Builder() {
   useEffect(() => {
     if (!isNew) {
       api.get(`/campaigns/${id}`).then((r) => {
-        setMeta({ name: r.data.name, subject: r.data.subject || "", preheader: r.data.preheader || "" });
+        setMeta({ name: (r.data.subject || "").trim().slice(0, 200) || r.data.name, subject: r.data.subject || "", preheader: r.data.preheader || "" });
         setStyle({ ...STYLE_DEFAULTS, ...(r.data.style || {}) });
         setBlocksRaw(r.data.blocks || []);
         setRawHtml(r.data.html || "");
@@ -314,6 +324,7 @@ export default function Builder() {
     }
   };
   const saveManual = async () => {
+    if (!validate()) return;
     const wasNew = !campaignId;
     const ok = await save();
     if (ok && wasNew) setCreateProgress(true);
@@ -329,6 +340,22 @@ export default function Builder() {
     setMode("visual");
   };
 
+  useEffect(() => { if (blocks.length) setErrors((x) => (x.blocks ? { ...x, blocks: false } : x)); }, [blocks.length]);
+
+  // Subject and content are required before a newsletter is saved by hand or sent.
+  const validate = () => {
+    const errs = {
+      subject: !meta.subject.trim(),
+      blocks: mode === "html" ? !plain(rawHtml) && !/<img/i.test(rawHtml) : blocks.length === 0,
+    };
+    setErrors(errs);
+    if (errs.subject && errs.blocks) toast.error("Add a subject and at least one block first");
+    else if (errs.subject) toast.error("Add a subject first", { description: "It's the first thing people see in their inbox." });
+    else if (errs.blocks) toast.error(mode === "html" ? "This newsletter is empty" : "Add at least one block first", { description: mode === "html" ? "Write some content in the HTML first." : "Drag a block into the email, or pick a layout." });
+    if (errs.subject) document.querySelector("[data-testid=campaign-subject-input]")?.focus();
+    return !errs.subject && !errs.blocks;
+  };
+
   const sel = blocks.find((b) => b.id === selected);
   const subjectLen = meta.subject.length;
 
@@ -341,9 +368,10 @@ export default function Builder() {
       <div className="bg-white rounded-[22px] clara-soft px-4 py-3 mb-4 flex flex-wrap items-center gap-2" data-testid="builder-toolbar">
         <Link to="/campaigns" className="text-sm text-slate-500 hover:text-slate-900 px-2">Newsletters</Link>
         <span className="text-slate-300">/</span>
-        <input data-testid="campaign-name-input" value={meta.name} aria-label="Newsletter name"
-          onChange={(e) => setMeta({ ...meta, name: e.target.value })}
-          className="bg-transparent text-[15px] font-semibold text-slate-900 border-0 rounded-lg hover:bg-slate-50 focus:bg-slate-50 outline-none px-2 py-1 min-w-[160px] max-w-[300px]" />
+        <span data-testid="campaign-name" title="The name follows the subject"
+          className={`text-[15px] font-semibold px-2 py-1 truncate max-w-[340px] ${meta.subject.trim() ? "text-slate-900" : "text-slate-400"}`}>
+          {meta.subject.trim() || "New newsletter"}
+        </span>
         <span data-testid="autosave-status" className="text-xs text-slate-400 min-w-[70px]">
           {autoStatus === "saving" ? "Saving…" : autoStatus === "saved" ? "All changes saved" : ""}
         </span>
@@ -367,7 +395,7 @@ export default function Builder() {
           <button type="button" data-testid="save-btn" onClick={saveManual} disabled={saving}
             className="h-10 px-4 inline-flex items-center gap-1.5 text-sm border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
-          <button type="button" data-testid="send-btn" onClick={async () => { if (await save()) setShowSend(true); }}
+          <button type="button" data-testid="send-btn" onClick={async () => { if (validate() && await save()) setShowSend(true); }}
             className="h-10 px-5 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
             Send</button>
         </div>
@@ -380,8 +408,11 @@ export default function Builder() {
             Subject <span className={subjectLen > 70 ? "text-amber-600" : "text-slate-400"}>{subjectLen}/70</span>
           </span>
           <input data-testid="campaign-subject-input" value={meta.subject} placeholder="What's this email about?" maxLength={300}
-            onChange={(e) => setMeta({ ...meta, subject: e.target.value })}
-            className="w-full h-10 text-sm border border-slate-200 rounded-xl px-3.5 outline-none focus:ring-2 focus:ring-[#7380b6]/40" />
+            onChange={(e) => { const subject = e.target.value; setMeta({ ...meta, subject, name: subject.trim().slice(0, 200) || "New newsletter" }); if (subject.trim()) setErrors((x) => ({ ...x, subject: false })); }}
+            aria-invalid={!!errors.subject} aria-describedby={errors.subject ? "subject-error" : undefined}
+            style={errors.subject ? { borderColor: "#f87171", boxShadow: "0 0 0 3px rgba(248,113,113,0.25)" } : undefined}
+            className={`w-full h-10 text-sm border rounded-xl px-3.5 outline-none focus:ring-2 ${errors.subject ? "border-red-400 focus:ring-red-300/50" : "border-slate-200 focus:ring-[#7380b6]/40"}`} />
+          {errors.subject && <span id="subject-error" className="block text-xs text-red-600 mt-1" data-testid="subject-error">Add a subject. It's the first thing people see in their inbox.</span>}
         </label>
         <label className="block">
           <span className="flex items-baseline justify-between text-[11px] font-medium text-slate-600 mb-1">
@@ -430,9 +461,10 @@ export default function Builder() {
                         <div className="grid grid-cols-2 gap-1.5">
                           {g.items.map((it) => (
                             <button key={it.type} type="button" draggable data-testid={`add-block-${it.type}`}
-                              onDragStart={(e) => onDragStartNew(e, it.type)} onDragEnd={endDrag}
+                              onDragStart={(e) => { hoverOut(); onDragStartNew(e, it.type); }} onDragEnd={endDrag}
+                              onMouseEnter={(e) => hoverIn(e, it.type)} onMouseLeave={hoverOut}
+                              onFocus={(e) => hoverIn(e, it.type)} onBlur={hoverOut}
                               onClick={() => insertAt(it.type, selected ? blocks.findIndex((b) => b.id === selected) + 1 : blocks.length)}
-                              title={it.hint}
                               className="text-left rounded-2xl border border-slate-200 px-3 py-2.5 hover:border-[#7380b6] hover:bg-[#7380b6]/5 cursor-grab active:cursor-grabbing transition-colors">
                               <span className="block text-[13px] font-medium text-slate-900">{it.label}</span>
                               <span className="block text-[10.5px] leading-snug text-slate-500 mt-0.5">{it.hint}</span>
@@ -461,7 +493,7 @@ export default function Builder() {
               {!loaded ? (
                 <div className="mx-auto max-w-[600px] space-y-3">{[0, 1, 2].map((i) => <div key={i} className="clara-skel h-24 rounded-xl" />)}</div>
               ) : !blocks.length ? (
-                <EmptyCanvas dragging={!!drag} onStart={startWith} />
+                <EmptyCanvas dragging={!!drag} onStart={startWith} error={errors.blocks} />
               ) : (
                 <div className={`light-scope mx-auto overflow-hidden shadow-sm transition-all duration-300 ${device === "mobile" ? "cc-phone" : ""}`}
                   style={{ maxWidth: device === "mobile" ? 390 : 600, background: style.card, borderRadius: Number(style.radius) || 0 }}
@@ -532,6 +564,7 @@ export default function Builder() {
         </div>
       )}
 
+      <BlockPreview type={!drag && hover?.type} anchor={!drag && hover?.rect} />
       {showPreview && <PreviewModal html={html} footer={footerPreview} onClose={() => setShowPreview(false)} />}
       {showSend && campaignId && <SendModal campaignId={campaignId} html={html} onClose={() => setShowSend(false)} onSent={() => navigate(`/campaigns/${campaignId}/analytics`)} />}
       <ProgressOverlay
@@ -592,7 +625,7 @@ function InsertButton({ onPick }) {
   );
 }
 
-function EmptyCanvas({ dragging, onStart }) {
+function EmptyCanvas({ dragging, onStart, error }) {
   const layouts = [
     ["announcement", "Announcement", "Logo, image, heading, text and a button"],
     ["newsletter", "Newsletter", "Several stories with images, a quote and links"],
@@ -600,7 +633,8 @@ function EmptyCanvas({ dragging, onStart }) {
     ["blank", "Start empty", "Drag in the blocks you need"],
   ];
   return (
-    <div className={`mx-auto max-w-[600px] rounded-2xl border-2 border-dashed ${dragging ? "border-[#7380b6] bg-[#7380b6]/5" : "border-slate-300/70"} p-8 text-center`} data-testid="empty-canvas">
+    <div className={`mx-auto max-w-[600px] rounded-2xl border-2 border-dashed ${dragging ? "border-[#7380b6] bg-[#7380b6]/5" : error ? "border-red-400 bg-red-50/60" : "border-slate-300/70"} p-8 text-center`} data-testid="empty-canvas">
+      {error && !dragging && <div className="text-sm font-medium text-red-600 mb-2" data-testid="blocks-error">Your newsletter is still empty. Add at least one block.</div>}
       <div className="text-base font-semibold text-slate-900">{dragging ? "Drop it here" : "Start your newsletter"}</div>
       <p className="text-sm text-slate-500 mt-1">{dragging ? "Let go to add the block." : "Pick a layout to begin, or drag blocks in from the left."}</p>
       {!dragging && (
