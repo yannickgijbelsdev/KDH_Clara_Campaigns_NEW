@@ -44,6 +44,26 @@ export function videoThumb(url) {
   return m ? `https://img.youtube.com/vi/${m[1]}/hqdefault.jpg` : "";
 }
 
+// Bold / italic / underline per text field, stored as props.fx[field] = { b, i, u }.
+// What each field looks like when nobody changed it:
+export const FX_DEFAULTS = {
+  title: { text: { b: true } },
+  button: { text: { b: true } },
+  quote: { text: { i: true }, author: { b: true } },
+  imagetext: { title: { b: true }, text: {}, buttonText: { b: true } },
+  video: { label: { b: true } },
+  image: { caption: {} },
+};
+export function fxOf(block, field) {
+  const d = (FX_DEFAULTS[block.type] || {})[field] || {};
+  const o = ((block.props || {}).fx || {})[field] || {};
+  return { b: o.b ?? !!d.b, i: o.i ?? !!d.i, u: o.u ?? !!d.u };
+}
+function fx(b, field, boldWeight = 700) {
+  const f = fxOf(b, field);
+  return `font-weight:${f.b ? boldWeight : 400};font-style:${f.i ? "italic" : "normal"};text-decoration:${f.u ? "underline" : "none"};`;
+}
+
 // Each block draws its content; the row around it carries spacing and background.
 function inner(b, font) {
   const p = b.props || {};
@@ -57,7 +77,7 @@ function inner(b, font) {
     case "title": {
       const level = p.level || "h1";
       const size = level === "h1" ? 30 : level === "h2" ? 24 : 19;
-      return { pad: [14, 14], html: `<div style="font-family:${font};font-size:${size}px;line-height:1.25;font-weight:700;color:${color(p.color, "#0F172A")};text-align:${align(p.align)};">${escapeText(p.text || "Title")}</div>` };
+      return { pad: [14, 14], html: `<div style="font-family:${font};font-size:${size}px;line-height:1.25;${fx(b, "text")}color:${color(p.color, "#0F172A")};text-align:${align(p.align)};">${escapeText(p.text || "Title")}</div>` };
     }
     case "text": {
       const raw = p.text || "Enter your text here.";
@@ -74,13 +94,13 @@ function inner(b, font) {
       const w = num(p.width, 552, 40, 600);
       const src = p.src || "https://placehold.co/600x260/F1F5F9/94A3B8?text=Image";
       const img = `<img src="${attr(src)}" alt="${attr(p.alt)}" width="${w}" style="max-width:100%;height:auto;display:${align(p.align, "center") === "center" ? "block;margin:0 auto" : "inline-block"};border-radius:${num(p.radius, 8, 0, 40)}px;border:0;" />`;
-      const cap = p.caption ? `<div style="font-family:${font};font-size:12px;line-height:1.5;color:#64748B;margin-top:8px;text-align:${align(p.align, "center")};">${escapeText(p.caption)}</div>` : "";
+      const cap = p.caption ? `<div style="font-family:${font};font-size:12px;line-height:1.5;${fx(b, "caption")}color:#64748B;margin-top:8px;text-align:${align(p.align, "center")};">${escapeText(p.caption)}</div>` : "";
       return { pad: [12, 12], align: align(p.align, "center"), html: (p.link ? `<a href="${href(p.link)}">${img}</a>` : img) + cap };
     }
     case "button": {
       const radius = num(p.radius, 8, 0, 40);
       const full = p.full ? "display:block;text-align:center;" : "display:inline-block;";
-      return { pad: [16, 16], align: align(p.align, "center"), html: `<a href="${href(p.link || "#")}" style="background:${color(p.bg, "#4F46E5")};color:${color(p.color, "#ffffff")};text-decoration:none;padding:13px 30px;border-radius:${radius}px;font-family:${font};font-size:15px;font-weight:600;${full}">${escapeText(p.text || "Click here")}</a>` };
+      return { pad: [16, 16], align: align(p.align, "center"), html: `<a href="${href(p.link || "#")}" style="background:${color(p.bg, "#4F46E5")};color:${color(p.color, "#ffffff")};padding:13px 30px;border-radius:${radius}px;font-family:${font};font-size:15px;${fx(b, "text", 600)}${full}">${escapeText(p.text || "Click here")}</a>` };
     }
     case "divider":
       return { pad: [8, 8], html: `<div style="border-top:${num(p.thickness, 1, 1, 8)}px ${p.dashed ? "dashed" : "solid"} ${color(p.color, "#E2E8F0")};margin:6px 0;"></div>` };
@@ -104,20 +124,20 @@ function inner(b, font) {
     }
     case "quote": {
       const accent = color(p.accent, "#7380b6");
-      const by = p.author ? `<div style="margin-top:10px;font-size:13px;font-weight:600;color:#64748B;font-style:normal;">${escapeText(p.author)}</div>` : "";
-      return { pad: [12, 12], html: `<div style="border-left:4px solid ${accent};padding:6px 0 6px 18px;font-family:${font};font-size:18px;line-height:1.55;font-style:italic;color:${color(p.color, "#0F172A")};">${escapeText(p.text || "A short quote")}${by}</div>` };
+      const by = p.author ? `<div style="margin-top:10px;font-size:13px;${fx(b, "author", 600)}color:#64748B;">${escapeText(p.author)}</div>` : "";
+      return { pad: [12, 12], html: `<div style="border-left:4px solid ${accent};padding:6px 0 6px 18px;font-family:${font};font-size:18px;line-height:1.55;color:${color(p.color, "#0F172A")};"><span style="${fx(b, "text")}">${escapeText(p.text || "A short quote")}</span>${by}</div>` };
     }
     case "video": {
       const thumb = p.thumbnail || videoThumb(p.url) || "https://placehold.co/600x338/0F172A/FFFFFF?text=Video";
       const accent = color(p.accent, "#7380b6");
-      const label = `<a href="${href(p.url || "#")}" style="display:inline-block;margin-top:12px;background:${accent};color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:9999px;font-family:${font};font-size:14px;font-weight:600;">&#9654;&nbsp; ${escapeText(p.label || "Watch the video")}</a>`;
+      const label = `<a href="${href(p.url || "#")}" style="display:inline-block;margin-top:12px;background:${accent};color:#ffffff;padding:10px 22px;border-radius:9999px;font-family:${font};font-size:14px;${fx(b, "label", 600)}">&#9654;&nbsp; ${escapeText(p.label || "Watch the video")}</a>`;
       return { pad: [12, 12], align: "center", html: `<a href="${href(p.url || "#")}" style="display:block;text-decoration:none;"><img src="${attr(thumb)}" alt="${attr(p.label || "Watch the video")}" width="552" style="width:100%;max-width:552px;height:auto;display:block;border-radius:${num(p.radius, 10, 0, 40)}px;border:0;" /></a>${label}` };
     }
     case "imagetext": {
       const src = p.src || "https://placehold.co/400x300/F1F5F9/94A3B8?text=Image";
       const img = `<img src="${attr(src)}" alt="${attr(p.alt)}" width="252" style="width:100%;max-width:252px;height:auto;display:block;border-radius:${num(p.radius, 8, 0, 40)}px;border:0;" />`;
-      const btn = p.buttonText ? `<a href="${href(p.link || "#")}" style="display:inline-block;margin-top:6px;background:${color(p.bg, "#7380b6")};color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:${num(p.btnRadius, 8, 0, 40)}px;font-family:${font};font-size:14px;font-weight:600;">${escapeText(p.buttonText)}</a>` : "";
-      const text = `<div style="font-family:${font};font-size:19px;line-height:1.3;font-weight:700;color:${color(p.titleColor, "#0F172A")};margin:0 0 8px;">${escapeText(p.title || "")}</div><div style="font-family:${font};font-size:15px;line-height:1.65;color:${color(p.color, "#334155")};margin:0 0 10px;">${escapeText(p.text || "").replace(/\n/g, "<br/>")}</div>${btn}`;
+      const btn = p.buttonText ? `<a href="${href(p.link || "#")}" style="display:inline-block;margin-top:6px;background:${color(p.bg, "#7380b6")};color:#ffffff;padding:10px 22px;border-radius:${num(p.btnRadius, 8, 0, 40)}px;font-family:${font};font-size:14px;${fx(b, "buttonText", 600)}">${escapeText(p.buttonText)}</a>` : "";
+      const text = `<div style="font-family:${font};font-size:19px;line-height:1.3;${fx(b, "title")}color:${color(p.titleColor, "#0F172A")};margin:0 0 8px;">${escapeText(p.title || "")}</div><div style="font-family:${font};font-size:15px;line-height:1.65;${fx(b, "text")}color:${color(p.color, "#334155")};margin:0 0 10px;">${escapeText(p.text || "").replace(/\n/g, "<br/>")}</div>${btn}`;
       const imgCell = `<td class="cc-col" width="50%" valign="top" style="width:50%;padding:0 ${p.imageRight ? "0 0 12px" : "12px 0 0"};">${p.link ? `<a href="${href(p.link)}">${img}</a>` : img}</td>`;
       const textCell = `<td class="cc-col" width="50%" valign="middle" style="width:50%;padding:0 ${p.imageRight ? "12px 0 0" : "0 0 12px"};">${text}</td>`;
       return { pad: [14, 14], html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.imageRight ? textCell + imgCell : imgCell + textCell}</tr></table>` };

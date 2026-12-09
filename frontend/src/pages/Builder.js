@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import AppLayout from "@/components/AppLayout";
 import api, { formatApiErrorDetail, API } from "@/lib/api";
-import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS, FONTS, STYLE_DEFAULTS, videoThumb, darkVariant, darkPreviewHtml } from "@/lib/emailHtml";
+import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS, FONTS, STYLE_DEFAULTS, videoThumb, darkVariant, darkPreviewHtml, fxOf } from "@/lib/emailHtml";
 import { companyLogoUrl } from "@/pages/Branding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
@@ -948,6 +948,28 @@ function StyleEditor({ style, onChange }) {
 
 function L({ children }) { return <label className="block text-[11px] font-medium text-slate-600 mb-1">{children}</label>; }
 
+// Label with Bold / Italic / Underline switches for one text field of a block.
+const FX_BTNS = [["b", "B", "Bold", "font-bold"], ["i", "I", "Italic", "italic font-serif"], ["u", "U", "Underline", "underline"]];
+function FxLabel({ block, field, update, children }) {
+  const cur = fxOf(block, field);
+  const all = (block.props || {}).fx || {};
+  const flip = (k) => update("fx", { ...all, [field]: { ...cur, [k]: !cur[k] } });
+  return (
+    <div className="flex items-end justify-between gap-2 mb-1">
+      <label className="block text-[11px] font-medium text-slate-600">{children}</label>
+      <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 p-0.5 bg-white" role="group" aria-label="Text style">
+        {FX_BTNS.map(([k, t, title, cls]) => (
+          <button key={k} type="button" title={title} aria-label={title} aria-pressed={cur[k]}
+            data-testid={`fx-${field}-${k}`} onClick={() => flip(k)}
+            className={`w-6 h-6 rounded-md text-[12px] leading-none clara-trans ${cls} ${cur[k] ? "bg-[#7380b6] text-white" : "text-slate-500 hover:bg-slate-100"}`}>
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function TagInserter({ onInsert }) {
   const [fb, setFb] = useState("");
   const build = (key) => (fb.trim() ? `{{${key}|${fb.trim()}}}` : `{{${key}}}`);
@@ -1197,7 +1219,7 @@ function PropsEditor({ block, update, onGrid }) {
     case "title":
       return (<>
         <Section title="Content">
-          <L>Text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <FxLabel block={block} field="text" update={update}>Text</FxLabel><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
           <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
         </Section>
         <Section title="Look">
@@ -1237,7 +1259,7 @@ function PropsEditor({ block, update, onGrid }) {
           <ImageUploader testid="upload-image-btn" onUploaded={(url) => update("src", url)} />
           <L>Image URL</L><Inp testid="prop-src" value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/photo.jpg" />
           <L>Description for screen readers</L><Inp value={p.alt} onChange={(v) => update("alt", v)} placeholder="What's in the picture?" />
-          <L>Caption (optional)</L><Inp value={p.caption} onChange={(v) => update("caption", v)} />
+          <FxLabel block={block} field="caption" update={update}>Caption (optional)</FxLabel><Inp value={p.caption} onChange={(v) => update("caption", v)} />
           <L>Link (optional)</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
         </Section>
         <Section title="Look">
@@ -1251,9 +1273,9 @@ function PropsEditor({ block, update, onGrid }) {
         <Section title="Content">
           <ImageUploader testid="upload-imagetext-btn" onUploaded={(url) => update("src", url)} />
           <L>Image URL</L><Inp value={p.src} onChange={(v) => update("src", v)} placeholder="https://…/photo.jpg" />
-          <L>Title</L><Inp testid="prop-title" value={p.title} onChange={(v) => update("title", v)} />
-          <L>Text</L><Area value={p.text} onChange={(v) => update("text", v)} rows={4} />
-          <L>Button text (empty = no button)</L><Inp value={p.buttonText} onChange={(v) => update("buttonText", v)} />
+          <FxLabel block={block} field="title" update={update}>Title</FxLabel><Inp testid="prop-title" value={p.title} onChange={(v) => update("title", v)} />
+          <FxLabel block={block} field="text" update={update}>Text</FxLabel><Area value={p.text} onChange={(v) => update("text", v)} rows={4} />
+          <FxLabel block={block} field="buttonText" update={update}>Button text (empty = no button)</FxLabel><Inp value={p.buttonText} onChange={(v) => update("buttonText", v)} />
           <L>Link</L><Inp value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
         </Section>
         <Section title="Look">
@@ -1266,7 +1288,7 @@ function PropsEditor({ block, update, onGrid }) {
     case "button":
       return (<>
         <Section title="Content">
-          <L>Button text</L><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <FxLabel block={block} field="text" update={update}>Button text</FxLabel><Inp testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
           <TagInserter onInsert={(tok) => update("text", (p.text || "") + tok)} />
           <L>Link</L><Inp testid="prop-link" value={p.link} onChange={(v) => update("link", v)} placeholder="https://" />
           {p.link && !/^(https?:|mailto:|tel:)/i.test(p.link) && <p className="text-[11px] text-amber-700 -mt-2 mb-3">Start the link with https://, mailto: or tel:</p>}
@@ -1282,8 +1304,8 @@ function PropsEditor({ block, update, onGrid }) {
     case "quote":
       return (<>
         <Section title="Content">
-          <L>Quote</L><Area testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
-          <L>Who said it (optional)</L><Inp value={p.author} onChange={(v) => update("author", v)} />
+          <FxLabel block={block} field="text" update={update}>Quote</FxLabel><Area testid="prop-text" value={p.text} onChange={(v) => update("text", v)} />
+          <FxLabel block={block} field="author" update={update}>Who said it (optional)</FxLabel><Inp value={p.author} onChange={(v) => update("author", v)} />
         </Section>
         <Section title="Look">
           <ColorField label="Line color" value={p.accent} onChange={(v) => update("accent", v)} />
@@ -1296,7 +1318,7 @@ function PropsEditor({ block, update, onGrid }) {
         <Section title="Content">
           <L>Video link</L><Inp testid="prop-video-url" value={p.url} onChange={(v) => update("url", v)} placeholder="https://www.youtube.com/watch?v=…" />
           <p className="text-[11px] text-slate-500 -mt-2 mb-3">{videoThumb(p.url) ? "We use the YouTube thumbnail automatically." : "Emails can't play video; readers click the picture to watch it."}</p>
-          <L>Button text</L><Inp value={p.label} onChange={(v) => update("label", v)} />
+          <FxLabel block={block} field="label" update={update}>Button text</FxLabel><Inp value={p.label} onChange={(v) => update("label", v)} />
           <L>Own thumbnail (optional)</L>
           <ImageUploader testid="upload-video-thumb" onUploaded={(url) => update("thumbnail", url)} />
           {thumb && <img src={thumb} alt="" className="w-full rounded-xl mb-3 border border-slate-100" />}

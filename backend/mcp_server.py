@@ -397,7 +397,7 @@ async def tool_update_campaign(user, args):
             blocks.append({"id": uuid.uuid4().hex[:10], "type": "text", "props": {"text": _paragraphs(str(args["body"])[:20000])}})
     changed_content = args.get("title") is not None or args.get("body") is not None
     simple = {"logo", "title", "text", "image", "button", "divider", "spacer"}
-    styled = ("padTop", "padBottom", "blockBg", "hideMobile", "size", "caption", "full", "thickness", "dashed")
+    styled = ("padTop", "padBottom", "blockBg", "hideMobile", "size", "caption", "full", "thickness", "dashed", "fx")
     if changed_content and (
         any(b.get("type") not in simple for b in blocks)
         or any(k in (b.get("props") or {}) for b in blocks for k in styled if (b.get("props") or {}).get(k) not in (None, "", False))
