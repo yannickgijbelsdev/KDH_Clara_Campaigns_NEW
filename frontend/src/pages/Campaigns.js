@@ -176,8 +176,9 @@ export default function Campaigns() {
                   </button>
                 )}
                 <button data-testid={`analytics-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}/analytics`)}
-                  className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-700 transition-colors">
-                  Analytics
+                  className={`inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border rounded-full transition-colors ${c.status === "sending" ? "border-[#7380b6] bg-[#7380b6]/10 text-[var(--clara-link)] font-medium" : "border-slate-200 hover:bg-slate-50 text-slate-700"}`}>
+                  {c.status === "sending" && <span className="w-2 h-2 rounded-full bg-[#7380b6] animate-pulse" />}
+                  {c.status === "sending" ? "Follow live" : "Analytics"}
                 </button>
                 <button data-testid={`edit-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}`)}
                   className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-700 transition-colors">

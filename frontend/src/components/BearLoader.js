@@ -1,55 +1,27 @@
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRotatingTip } from "@/lib/tips";
+import { ClaraLoaderMark } from "@/components/ProgressOverlay";
 
-// Full-screen Clara loading overlay: Clara's orbit loader with rotating
-// newsletter tips underneath.
+// Full-screen overlay while something takes a while (an import): Clara's loader,
+// what's happening, and rotating tips — the same look as the other overlays.
 export function BearLoader({ open = true, label = "Loading…" }) {
   const tip = useRotatingTip(open);
-
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          data-testid="bear-loader"
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 260, damping: 24 }}
-            className="bg-white rounded-[28px] clara-soft w-full max-w-md px-10 py-9 text-center"
-          >
-            <span className="clara-orbit mx-auto block" aria-hidden="true"><span /><span /><span /></span>
-            <div className="mt-3 flex items-center justify-center gap-1.5">
-              {[0, 1, 2].map((i) => (
-                <motion.span
-                  key={i}
-                  className="h-2 w-2 rounded-full"
-                  style={{ background: "#7380b6" }}
-                  animate={{ opacity: [0.25, 1, 0.25], y: [0, -3, 0] }}
-                  transition={{ duration: 1, repeat: Infinity, delay: i * 0.18, ease: "easeInOut" }}
-                />
-              ))}
-            </div>
-            <p className="mt-4 text-lg font-semibold text-slate-900">{label}</p>
-            <div className="mt-4 rounded-2xl bg-[var(--clara-well)] px-5 py-4 min-h-[72px] flex items-center justify-center">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          data-testid="bear-loader" role="status" aria-live="polite"
+          className="fixed inset-0 z-[140] flex items-center justify-center clara-canvas-bg p-6">
+          <motion.div initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.45 }}
+            className="flex flex-col items-center text-center max-w-md w-full">
+            <ClaraLoaderMark />
+            <p className="mt-5 text-[26px] font-semibold tracking-[-0.02em] text-slate-900">{label}</p>
+            <div className="mt-10 min-h-[44px] flex items-center justify-center">
               <AnimatePresence mode="wait">
-                <motion.p
-                  key={tip}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.4 }}
-                  className="text-sm text-slate-600 leading-relaxed"
-                  data-testid="bear-loader-tip"
-                >
-                  <span className="font-semibold text-[var(--clara-link)]">Tip · </span>
-                  {tip}
+                <motion.p key={tip} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.4 }} className="text-[13px] text-slate-500 leading-relaxed max-w-sm" data-testid="bear-loader-tip">
+                  <span className="font-semibold text-[var(--clara-link)]">Tip · </span>{tip}
                 </motion.p>
               </AnimatePresence>
             </div>

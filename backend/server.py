@@ -1503,7 +1503,8 @@ async def _start_send(campaign, company_id, contact_ids, user, category_ids=None
     real = bool(smtp_cfg)
     await db.deliveries.delete_many({"campaign_id": str(campaign["_id"])})
     await db.campaigns.update_one({"_id": campaign["_id"]}, {"$set": {
-        "status": "sending", "send_type": send_type, "send_categories": category_ids or []}})
+        "status": "sending", "send_type": send_type, "send_categories": category_ids or [],
+        "send_total": len(contacts), "send_started_at": now_iso(), "send_mode": "smtp" if real else "simulation"}})
     await db.send_events.insert_one({"user_id": user["id"], "company_id": company_id,
                                      "campaign_id": str(campaign["_id"]), "send_type": send_type,
                                      "category_ids": category_ids or [], "recipients": len(contacts),
@@ -1535,6 +1536,45 @@ async def send_campaign(campaign_id: str, data: SendInput, s=Depends(scope)):
     if res.get("error"):
         raise HTTPException(status_code=400, detail=res["error"])
     return res
+
+
+def _mask_email(e: str) -> str:
+    name, _, domain = (e or "").partition("@")
+    return f"{name[:1]}•••@{domain}" if domain else "•••"
+
+
+@api.get("/campaigns/{campaign_id}/send-log")
+async def campaign_send_log(campaign_id: str, s=Depends(scope)):
+    """Live log while a newsletter goes out: who it went to, when, and whether it worked. Newest first."""
+    campaign = await db.campaigns.find_one({"_id": path_oid(campaign_id, "Campaign not found"), "company_id": s["company_id"]},
+                                           {"name": 1, "subject": 1, "status": 1, "send_total": 1, "send_started_at": 1, "sent_at": 1, "send_mode": 1})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    q = {"campaign_id": campaign_id, "company_id": s["company_id"]}
+    counts = {k: await db.deliveries.count_documents({**q, "status": k}) for k in ("sending", "sent", "failed")}
+    rows = await db.deliveries.find(q, {"track_id": 1, "email": 1, "name": 1, "status": 1, "created_at": 1, "sent_at": 1, "error": 1}) \
+        .sort("_id", -1).to_list(200)
+    show = R.can(s["role"], "contacts")
+    details = R.can(s["role"], "manage")
+    entries = []
+    for d in rows:
+        email = d.get("email") or ""
+        entries.append({
+            "id": (d.get("track_id") or "")[:12],
+            "email": email if show else _mask_email(email),
+            "name": (d.get("name") if show and d.get("name") != email else None),
+            "status": d.get("status"),
+            "at": d.get("sent_at") or d.get("created_at"),
+            # The mail server's own words help a manager fix the problem; nobody else needs them.
+            "error": (str(d.get("error") or "")[:160] or None) if details and d.get("status") == "failed" else None,
+        })
+    total = campaign.get("send_total") or sum(counts.values())
+    return {
+        "campaign": {"id": campaign_id, "name": campaign.get("name"), "subject": campaign.get("subject"), "status": campaign.get("status"),
+                     "started_at": campaign.get("send_started_at"), "finished_at": campaign.get("sent_at"), "mode": campaign.get("send_mode")},
+        "total": total, "sent": counts["sent"], "failed": counts["failed"], "sending": counts["sending"],
+        "queued": max(0, total - sum(counts.values())), "entries": entries,
+    }
 
 
 @api.post("/campaigns/{campaign_id}/test")

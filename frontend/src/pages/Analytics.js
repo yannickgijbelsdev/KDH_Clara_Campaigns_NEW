@@ -5,6 +5,7 @@ import { RateRing, SERIES } from "@/components/charts";
 import api from "@/lib/api";
 import { Send, MailOpen, MousePointerClick, RefreshCw } from "lucide-react";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
+import SendLog from "@/components/SendLog";
 import { useLoadingGate } from "@/lib/useLoadingGate";
 
 const STATUS = {
@@ -53,6 +54,8 @@ export default function Analytics() {
         <HeaderButton onClick={() => navigate("/campaigns")}>Campaigns</HeaderButton>
         <HeaderButton icon={RefreshCw} onClick={load} aria-label="Refresh" />
       </>}>
+
+      <SendLog campaignId={id} onFinished={load} />
 
       <div className="grid lg:grid-cols-3 gap-5 mb-5">
         {/* Funnel: how many recipients made it to each step */}

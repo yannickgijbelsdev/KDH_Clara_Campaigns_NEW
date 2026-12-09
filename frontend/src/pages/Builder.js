@@ -1473,7 +1473,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
       const { data } = await api.post(`/campaigns/${campaignId}/send`, target);
       setProgress(true);
       const mode = data.mode;
-      setTimeout(() => toast.success(`Sent to ${data.recipients} recipient(s)${mode === "simulation" ? " (simulation)" : " via SMTP"}`), 100);
+      setTimeout(() => toast.success(`Sending to ${data.recipients} recipient(s)${mode === "simulation" ? " (simulation)" : ""}`, { description: "Follow it live on the next page." }), 100);
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail));
       setSending(false);

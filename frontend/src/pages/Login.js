@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { ClaraMark } from "@/components/Logo";
-import { ProgressOverlay } from "@/components/ProgressOverlay";
+import { WelcomeOverlay } from "@/components/ProgressOverlay";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -133,17 +133,10 @@ export default function Login() {
 
   return (
     <div className="min-h-screen clara-canvas-bg flex items-stretch p-3 sm:p-4" data-testid="login-page">
-      <ProgressOverlay
+      <WelcomeOverlay
         open={welcome}
-        title="Welcome to Clara"
-        subtitle="Setting things up for you…"
-        steps={[
-          "Logging in to Clara…",
-          "Making a secure connection to the Clara Datacenter…",
-          "Connecting to the Clara services…",
-          "Preparing your workspace to show all the data…",
-        ]}
-        onComplete={async () => {
+        name={(pendingAuth?.user?.name || "").split(" ")[0]}
+        onDone={async () => {
           if (pendingAuth) await login(pendingAuth.user);
           navigate("/dashboard");
         }}
