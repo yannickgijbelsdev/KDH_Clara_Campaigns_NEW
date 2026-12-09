@@ -175,7 +175,7 @@ export default function Login() {
             </div>
           </div>
 
-          <p className="text-[12px] text-[var(--clara-muted)]">© {new Date().getFullYear()} Koodh · campaigns.koodh.com</p>
+          <p className="text-[12px] text-[var(--clara-muted)]">© {new Date().getFullYear()} Koodh</p>
 
           <motion.span aria-hidden="true" className="absolute -right-24 -bottom-24 w-[420px] h-[420px] rounded-full border border-white/50"
             animate={{ scale: [1, 1.06, 1], rotate: [0, 8, 0] }} transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }} />
