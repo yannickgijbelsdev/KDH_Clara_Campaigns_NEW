@@ -52,8 +52,7 @@ export default function Dashboard() {
   const [hidden, setHidden] = useState(() => new Set());
   const [now, setNow] = useState(() => new Date());
   const navigate = useNavigate();
-  const { user, activeCompany, companies } = useAuth();
-  const current = companies.find((c) => c.id === activeCompany);
+  const { user } = useAuth();
 
   useEffect(() => {
     api.get("/dashboard").then((r) => setData(r.data)).catch(() => {});
@@ -94,8 +93,7 @@ export default function Dashboard() {
       <div className="flex flex-col gap-8 pt-6">
         <motion.header {...rise(0)} className="relative flex flex-wrap items-end gap-5 px-1">
           <div className="relative min-w-0">
-            <p className="text-[13px] font-medium text-slate-500">{current?.name || "Workspace"} · Clara Campaigns</p>
-            <h1 className="mt-1 text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
+            <h1 className="text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
               <SkyIcon now={now} />{greeting}{firstName ? `, ${firstName}` : ""}
             </h1>
             <p className="mt-1 text-[15px] text-slate-500" data-testid="dashboard-clock">
