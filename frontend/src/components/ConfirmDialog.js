@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 const ConfirmContext = createContext(null);
 
@@ -33,31 +33,29 @@ export function ConfirmProvider({ children }) {
       {createPortal(
         <AnimatePresence>
           {state && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-              onClick={() => close(false)}>
-              <motion.div initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 0.98 }} transition={{ type: "spring", stiffness: 320, damping: 26 }}
-                onClick={(e) => e.stopPropagation()} data-testid="confirm-dialog"
-                className="w-full max-w-sm rounded-[28px] bg-white clara-soft shadow-2xl p-6">
-                <div className="flex items-start gap-3">
-                  <span className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${state.danger ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}>
-                    <AlertTriangle className="h-[18px] w-[18px]" />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-[15px] font-semibold text-slate-900">{state.title}</h3>
-                    {state.message && <p className="text-sm text-slate-500 mt-1 leading-relaxed">{state.message}</p>}
-                  </div>
-                  <button onClick={() => close(false)} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400"><X className="h-5 w-5" /></button>
+            <>
+              <motion.div key="confirm-overlay" className="fixed inset-0 z-[2000] bg-black/30 backdrop-blur-[2px]"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => close(false)} />
+              <motion.div key="confirm-panel" role="alertdialog" aria-modal="true" data-testid="confirm-dialog"
+                className="fixed left-1/2 top-1/2 z-[2001] w-[calc(100vw-32px)] max-w-[420px] bg-white rounded-[28px] clara-soft p-6 focus:outline-none"
+                initial={{ opacity: 0, scale: 0.96, x: "-50%", y: "-46%" }}
+                animate={{ opacity: 1, scale: 1, x: "-50%", y: "-50%" }}
+                exit={{ opacity: 0, scale: 0.97, x: "-50%", y: "-48%" }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                onKeyDown={(e) => e.key === "Escape" && close(false)}>
+                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center mb-4 ${state.danger ? "bg-red-50 text-red-600" : "bg-[#7380b6]/10 text-[#7380b6]"}`}>
+                  <AlertTriangle className="h-[22px] w-[22px]" />
                 </div>
-                <div className="flex justify-end gap-2 mt-5">
+                <h3 className="text-base font-semibold text-slate-900 whitespace-pre-line">{state.title}</h3>
+                {state.message && <p className="text-sm text-slate-500 mt-1.5 whitespace-pre-line">{state.message}</p>}
+                <div className="flex justify-end gap-2 mt-6">
                   <button data-testid="confirm-cancel" onClick={() => close(false)}
-                    className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50 clara-trans">{state.cancelText}</button>
-                  <button data-testid="confirm-accept" onClick={() => close(true)}
-                    className={`px-4 py-2 text-sm text-white rounded-full clara-trans ${state.danger ? "bg-[#7380b6] hover:bg-[#5f6ca3]" : "bg-slate-900 hover:bg-slate-800"}`}>{state.confirmText}</button>
+                    className="h-10 px-4 rounded-full text-sm text-slate-600 hover:bg-slate-100">{state.cancelText}</button>
+                  <button data-testid="confirm-accept" onClick={() => close(true)} autoFocus
+                    className={`h-10 px-5 rounded-full text-sm font-medium text-white ${state.danger ? "bg-red-600 hover:bg-red-700" : "bg-[#7380b6] hover:bg-[#5f6ca3]"}`}>{state.confirmText}</button>
                 </div>
               </motion.div>
-            </motion.div>
+            </>
           )}
         </AnimatePresence>,
         document.body,

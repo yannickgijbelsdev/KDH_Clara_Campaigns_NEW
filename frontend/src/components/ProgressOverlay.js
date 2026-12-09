@@ -28,7 +28,7 @@ export function ProgressOverlay({ open, title, subtitle, steps, onComplete, step
     <AnimatePresence>
       {open && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4">
           <motion.div initial={{ opacity: 0, scale: 0.94, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
             data-testid="progress-overlay"

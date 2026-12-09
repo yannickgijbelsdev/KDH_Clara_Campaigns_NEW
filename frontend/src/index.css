@@ -530,9 +530,7 @@ h1, h2, h3, h4, .font-display {
 .clara-orbit.clara-orbit-sm > span:nth-child(3) { inset: 15px; }
 @keyframes clara-orbit { 0%, 100% { transform: scale(0.92); opacity: 0.55; } 50% { transform: scale(1.06); opacity: 1; } }
 
-/* Dimmed backdrops behind dialogs: softer in light mode, as in Clara */
-:root:not(.theme-dark) .bg-black\/60:not(.light-scope *),
-:root:not(.theme-dark) .bg-black\/50:not(.light-scope *) { background-color: rgba(15, 23, 42, 0.32); }
+
 
 /* ── Sky: greeting icon and header ambience ── */
 .sky-rays { transform-origin: 24px 24px; animation: sky-spin 40s linear infinite; }
@@ -617,8 +615,6 @@ h1, h2, h3, h4, .font-display {
 @keyframes clara-page-in { from { opacity: 0; } to { opacity: 1; } }
 .clara-page-in { animation: clara-page-in 0.28s ease-out backwards; }
 /* Clara's top bar stays put over the canvas while the page scrolls under it */
-.clara-topbar { background: linear-gradient(to bottom, rgba(243,244,247,.92), rgba(243,244,247,.72) 70%, rgba(243,244,247,0)); backdrop-filter: blur(6px); }
-.theme-dark .clara-topbar { background: linear-gradient(to bottom, rgba(12,15,20,.92), rgba(12,15,20,.72) 70%, rgba(12,15,20,0)); }
 
 /* Plain tables pick up the same calm look as in Clara */
 @layer base {
@@ -648,3 +644,21 @@ h1, h2, h3, h4, .font-display {
 .theme-dark .bg-red-50 { background-color: rgba(251, 113, 133, 0.12); }
 .theme-dark .hover\:bg-red-50:hover { background-color: rgba(251, 113, 133, 0.12); }
 .theme-dark .text-red-600, .theme-dark .text-red-700 { color: #fb7185; }
+.theme-dark .bg-red-600 { background-color: #e11d48; }
+
+/* ── Shell details copied from Clara's theme-dark.css ── */
+.clara-rail { animation: clara-rail-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes clara-rail-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+.clara-dock-in { animation: clara-rise 0.7s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes clara-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.clara-tip { background: #0f172a; color: #ffffff; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25); }
+.theme-dark .clara-tip { background: #f1f4f9; color: #0b0d12; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.clara-rail .is-active, .clara-rail-pill.is-active { color: #ffffff; }
+.theme-dark .clara-rail .is-active, .theme-dark .clara-rail-pill.is-active { color: #0b0d12; }
+.theme-dark .clara-presence-ring { --tw-ring-color: #161a22; }
+.theme-dark .clara-logo-tile { background-color: #1f2430 !important; }
+.theme-dark [role="menu"] { border-color: rgba(255, 255, 255, 0.07) !important; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important; }
+@media (prefers-reduced-motion: reduce) { .clara-rail, .clara-dock-in { animation: none; } }
+.clara-rise { animation: clara-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+/* Inputs that sit inside their own frame (search popup) get no focus ring of their own */
+input.clara-bare-input, input.clara-bare-input:focus { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }

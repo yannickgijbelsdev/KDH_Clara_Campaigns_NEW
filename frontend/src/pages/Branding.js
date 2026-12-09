@@ -8,12 +8,12 @@ import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
 import { Palette, Camera, Loader2, Globe, Check, Building2 } from "lucide-react";
 
-const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none";
+const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 
 export const companyLogoUrl = (b) =>
   b?.logo_url ? `${b.logo_url}?v=${b.logo_version || 0}` : null;
 
-export function BrandingForm({ onSaved, compact = false }) {
+export function BrandingForm({ onSaved, compact = false, onPreview }) {
   const { loadCompanies } = useAuth();
   const fileRef = useRef();
   const [b, setB] = useState(null);
@@ -23,7 +23,8 @@ export function BrandingForm({ onSaved, compact = false }) {
 
   const load = () => api.get("/company/branding").then((r) => { setB(r.data); setFailed(false); }).catch(() => setFailed(true));
   useEffect(() => { load(); }, []);
-  const showLoader = useLoadingGate(!!b || failed, compact ? 0 : 4000);
+  const showLoader = useLoadingGate(!!b || failed, 0);
+  useEffect(() => { if (b) onPreview?.(b); }, [b, onPreview]);
 
   const save = async () => {
     setBusy(true);
@@ -128,17 +129,48 @@ export function BrandingForm({ onSaved, compact = false }) {
   );
 }
 
+/* How the top of a newsletter will look with these settings. Always light: it is the email. */
+function BrandPreview({ b }) {
+  const primary = b?.brand_primary || "#7380b6";
+  const accent = b?.brand_accent || "#0f172a";
+  const logo = companyLogoUrl(b);
+  return (
+    <section className="rounded-[28px] bg-white clara-soft p-6" data-testid="branding-preview">
+      <h2 className="text-[15px] font-semibold text-slate-900 mb-4">Preview</h2>
+      <div className="light-scope rounded-2xl overflow-hidden border border-slate-200 bg-[#f5f6f8]">
+        <div className="h-1.5" style={{ background: primary }} />
+        <div className="bg-white mx-4 my-4 rounded-xl overflow-hidden shadow-sm">
+          <div className="px-5 pt-5 pb-4 flex items-center gap-3 border-b border-slate-100">
+            {logo ? <img src={logo} alt="" className="h-9 w-9 object-contain" /> : <span className="h-9 w-9 rounded-lg flex items-center justify-center text-white text-sm font-bold" style={{ background: primary }}>{(b?.name || "C").slice(0, 1).toUpperCase()}</span>}
+            <span className="font-semibold text-[15px]" style={{ color: accent }}>{b?.name || "Your company"}</span>
+          </div>
+          <div className="px-5 py-5 space-y-2.5">
+            <div className="h-3 w-3/4 rounded-full bg-slate-200" />
+            <div className="h-2.5 w-full rounded-full bg-slate-100" />
+            <div className="h-2.5 w-5/6 rounded-full bg-slate-100" />
+            <span className="inline-block mt-3 px-4 py-2 rounded-full text-white text-[12px] font-semibold" style={{ background: primary }}>Read more</span>
+          </div>
+          <div className="px-5 py-3 bg-slate-50 text-[10.5px] text-slate-400">{b?.website || "yourcompany.com"} · Unsubscribe</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Branding() {
+  const [preview, setPreview] = useState(null);
   return (
     <AppLayout title="Company branding" subtitle="Customize how your company appears in every newsletter">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-        className="max-w-2xl rounded-[28px] bg-white clara-soft p-6">
-        <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Palette className="h-[18px] w-[18px]" /></span>
-          Brand identity
-        </h2>
-        <BrandingForm />
-      </motion.div>
+      <div className="grid gap-5 items-start lg:grid-cols-[minmax(0,1fr)_380px]">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-[28px] bg-white clara-soft p-6 min-w-0">
+          <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#7380b6]/10 text-[#5f6ca3]"><Palette className="h-[18px] w-[18px]" /></span>
+            Brand identity
+          </h2>
+          <BrandingForm onPreview={setPreview} />
+        </motion.div>
+        <BrandPreview b={preview} />
+      </div>
     </AppLayout>
   );
 }

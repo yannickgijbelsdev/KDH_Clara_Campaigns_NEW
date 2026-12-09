@@ -184,12 +184,12 @@ export default function Builder() {
           className="bg-transparent text-[15px] font-semibold text-slate-900 border-0 border-b border-transparent hover:border-slate-200 focus:border-rose-500 outline-none px-1 py-0.5 min-w-[180px]" />
         <input data-testid="campaign-subject-input" value={meta.subject} placeholder="Email subject…"
           onChange={(e) => setMeta({ ...meta, subject: e.target.value })}
-          className="flex-1 min-w-[200px] text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none" />
-        <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+          className="flex-1 min-w-[200px] text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none" />
+        <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1">
           <button data-testid="mode-visual" onClick={() => setMode("visual")}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mode === "visual" ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>Visual</button>
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${mode === "visual" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>Visual</button>
           <button data-testid="mode-html" onClick={() => { setRawHtml(generateHtml(blocks)); setMode("html"); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center gap-1 ${mode === "html" ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors flex items-center gap-1 ${mode === "html" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>
             <Code2 className="h-3.5 w-3.5" /> HTML</button>
         </div>
         <button data-testid="preview-btn" onClick={() => setShowPreview(true)}
@@ -222,7 +222,7 @@ export default function Builder() {
         <div className="grid grid-cols-12 gap-5">
           {/* palette */}
           <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-24">
+            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-4">
               <div className="text-[12px] font-semibold text-slate-500 mb-3">Blocks</div>
               <div className="grid grid-cols-2 gap-2">
                 {PALETTE.map((p) => (
@@ -281,7 +281,7 @@ export default function Builder() {
             </div>
           </div>
           <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-24">
+            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-4">
               <div className="text-[12px] font-semibold text-slate-500 mb-3">Properties</div>
               {!sel ? (
                 <p className="text-sm text-slate-400">Select a block to edit it.</p>
@@ -338,7 +338,7 @@ function TagInserter({ onInsert }) {
 function Inp({ testid, value, onChange, placeholder, type = "text" }) {
   return <input data-testid={testid} type={type} value={value ?? ""} placeholder={placeholder}
     onChange={(e) => onChange(e.target.value)}
-    className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 mb-3 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none" />;
+    className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 mb-3 outline-none" />;
 }
 const TINY_SRC = "https://cdn.jsdelivr.net/npm/tinymce@8.9.2/tinymce.min.js";
 function RichTextEditor({ blockId, value, onChange }) {
@@ -392,7 +392,7 @@ function ImageUploader({ testid, onUploaded }) {
     <div className="mb-3">
       <input ref={ref} type="file" accept="image/*" className="hidden" onChange={onFile} data-testid={`${testid}-file`} />
       <button type="button" onClick={() => ref.current?.click()} disabled={busy} data-testid={testid}
-        className="w-full inline-flex items-center justify-center gap-2 text-sm border border-slate-200 hover:border-[#7380b6] hover:text-[var(--clara-link)] text-slate-600 rounded-lg px-3 py-2 transition-colors disabled:opacity-60">
+        className="w-full inline-flex items-center justify-center gap-2 text-sm border border-slate-200 hover:border-[#7380b6] hover:text-[var(--clara-link)] text-slate-600 rounded-xl px-3.5 py-2.5 transition-colors disabled:opacity-60">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {busy ? "Uploading…" : "Upload image"}
       </button>
@@ -509,8 +509,8 @@ function PreviewModal({ html, footer, onClose }) {
     ? (html.includes("</body>") ? html.replace("</body>", footer + "</body>") : html + footer)
     : html;
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-[28px] shadow-[0_32px_80px_-20px_rgba(15,23,42,0.35)] w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 flex justify-between items-center">
           <h3 className="font-display font-semibold">Preview</h3>
           <button data-testid="close-preview" onClick={onClose} className="p-1 hover:bg-slate-100 rounded"><X className="h-5 w-5" /></button>
@@ -625,8 +625,8 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
     (needFirst && !(c.first_name || "").trim()) || (needLast && !(c.last_name || "").trim()));
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-[28px] shadow-[0_32px_80px_-20px_rgba(15,23,42,0.35)] w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
           <h3 className="font-display font-semibold text-lg">Send campaign</h3>
           <button onClick={onClose} className="p-1 hover:bg-slate-100 rounded"><X className="h-5 w-5" /></button>
@@ -704,18 +704,18 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
 
           <div className="mt-4">
             <div className="text-[12px] font-semibold text-slate-500 mb-2">When</div>
-            <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 w-fit mb-3">
+            <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1 w-fit mb-3">
               <button data-testid="send-when-now" onClick={() => setWhen("now")}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${when === "now" ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>Send now</button>
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${when === "now" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>Send now</button>
               <button data-testid="send-when-schedule" onClick={() => setWhen("schedule")}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${when === "schedule" ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>Schedule</button>
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${when === "schedule" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>Schedule</button>
             </div>
             {when === "schedule" && (
               <>
                 <input data-testid="schedule-datetime" type="datetime-local" value={scheduleAt}
                   min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
                   onChange={(e) => setScheduleAt(e.target.value)}
-                  className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none" />
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none" />
                 <p className="text-xs text-slate-400 mt-1.5">Time is interpreted in your workspace timezone: <b>{tz}</b>. Change it under Email / SMTP.</p>
               </>
             )}

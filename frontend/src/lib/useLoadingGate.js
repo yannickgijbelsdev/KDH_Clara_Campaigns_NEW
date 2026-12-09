@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-// Keeps a loading state visible for at least `ms` after mount, so the bear
-// loader + tips are actually seen even when data arrives instantly.
+// Keeps a loading state visible until data is ready (and, if `ms` is set,
+// for at least `ms`). Pages show a skeleton meanwhile, as in Clara.
 // Returns true while the loader should still be shown.
-export function useLoadingGate(ready, ms = 4000) {
+export function useLoadingGate(ready, ms = 0) {
   const [minElapsed, setMinElapsed] = useState(ms <= 0);
 
   useEffect(() => {

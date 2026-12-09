@@ -11,7 +11,7 @@ import {
   Copy, Download, X, ScanLine,
 } from "lucide-react";
 
-const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none";
+const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 
 function Card({ icon: Icon, tint, title, children }) {
   return (
@@ -120,7 +120,7 @@ function CodesModal({ codes, onClose }) {
     URL.revokeObjectURL(url);
   };
   return (
-    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
       <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         onClick={(e) => e.stopPropagation()} data-testid="backup-codes-modal"
         className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">

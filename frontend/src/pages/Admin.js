@@ -136,6 +136,9 @@ export default function Admin() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {!users.length && (
+                <tr><td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">No users yet.</td></tr>
+              )}
               {users.map((u, i) => (
                 <motion.tr key={u.id} data-testid={`admin-user-${u.id}`}
                   initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
@@ -176,7 +179,7 @@ export default function Admin() {
                     <div className="flex items-center justify-end gap-2">
                       <select data-testid={`license-plan-${u.id}`} defaultValue={u.license?.plan || "pro"}
                         onChange={(e) => setLicense(u, e.target.value, true)}
-                        className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:ring-2 focus:ring-rose-500 capitalize">
+                        className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 outline-none capitalize">
                         {PLANS.map((p) => <option key={p} value={p}>{p}</option>)}
                       </select>
                       {u.license?.active ? (
@@ -232,7 +235,7 @@ export default function Admin() {
       )}
 
       {assign && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setAssign(null)}>
+        <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setAssign(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="assign-companies-modal"
             className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
@@ -268,7 +271,7 @@ export default function Admin() {
         </div>
       )}
       {editUser && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditUser(null)}>
+        <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setEditUser(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="edit-user-modal"
             className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
@@ -309,7 +312,7 @@ export default function Admin() {
       )}
 
       {editCompany && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditCompany(null)}>
+        <div className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setEditCompany(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="edit-company-modal"
             className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">

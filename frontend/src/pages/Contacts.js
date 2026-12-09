@@ -54,7 +54,7 @@ export default function Contacts() {
     return out;
   };
   const TAG_CLS = {
-    sub: "bg-emerald-50 text-emerald-600", unsub: "bg-rose-50 text-rose-600", pending: "bg-amber-50 text-amber-600",
+    sub: "bg-emerald-50 text-emerald-600", unsub: "bg-red-50 text-red-600", pending: "bg-amber-50 text-amber-600",
     source: "bg-slate-100 text-slate-500", cat: "bg-indigo-50 text-indigo-600", tag: "bg-amber-50 text-amber-600",
   };
 
@@ -390,7 +390,7 @@ export default function Contacts() {
                 )}
                 <input data-testid="import-new-tag" value={newTag} onChange={(e) => setNewTag(e.target.value)}
                   placeholder="+ Create a new tag (e.g. Customers) — you can send to it later"
-                  className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-[#7380b6] focus:border-[#7380b6] outline-none" />
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-[#7380b6] focus:border-[#7380b6] outline-none" />
                 <p className="text-[11px] text-slate-400 mt-1">Tags let you send a newsletter to just this group later.</p>
               </div>
 
@@ -455,12 +455,12 @@ export default function Contacts() {
   );
 }
 
-const inp = "w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none";
+const inp = "w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none";
 function F({ label, children }) { return <div><label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>{children}</div>; }
 function Modal({ title, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-[28px] shadow-[0_32px_80px_-20px_rgba(15,23,42,0.35)] w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center mb-4">
           <h3 className="font-display font-semibold text-lg">{title}</h3>
           <button onClick={onClose} className="p-1 hover:bg-slate-100 rounded"><X className="h-5 w-5" /></button>

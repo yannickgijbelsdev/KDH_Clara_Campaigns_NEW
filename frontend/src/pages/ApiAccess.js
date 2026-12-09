@@ -12,7 +12,7 @@ import {
   Tag, Plus, Trash2, Globe, BookOpen, Link2,
 } from "lucide-react";
 
-const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none";
+const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 const copy = (t) => { navigator.clipboard.writeText(t); toast.success("Copied to clipboard"); };
 
 function Card({ icon: Icon, tint, title, desc, children, testid }) {
@@ -266,7 +266,7 @@ Content-Type: application/json
 
         {/* Live preview */}
         <div className="xl:col-span-1">
-          <div className="sticky top-24">
+          <div className="sticky top-4">
             <div className="text-[12px] font-semibold text-slate-500 mb-3">Live preview</div>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
               data-testid="form-preview" className="light-scope rounded-[28px] bg-white clara-soft overflow-hidden">

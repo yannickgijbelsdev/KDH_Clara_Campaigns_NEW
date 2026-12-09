@@ -102,7 +102,7 @@ export default function Plans() {
 
       <AnimatePresence>
         {quote && (
-          <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setQuote(null)}>
+          <div className="fixed inset-0 z-[120] bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setQuote(null)}>
             <motion.div initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }}
               onClick={(e) => e.stopPropagation()} data-testid="quote-popup"
               className="w-full max-w-md rounded-[28px] bg-white clara-soft shadow-2xl overflow-hidden">

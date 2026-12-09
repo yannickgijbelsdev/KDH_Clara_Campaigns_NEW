@@ -15,7 +15,7 @@ export function BearLoader({ open = true, label = "Loading…" }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           data-testid="bear-loader"
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 14 }}
