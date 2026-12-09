@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { motion } from "framer-motion";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
-import { Palette, Camera, Loader2, Globe, Check, Building2 } from "lucide-react";
+import { Loader2, Globe, Building2 } from "lucide-react";
 
 const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 
@@ -84,7 +84,7 @@ export function BrandingForm({ onSaved, compact = false, onPreview }) {
           <input data-testid="branding-name" value={b.name || ""} onChange={(e) => setB({ ...b, name: e.target.value })} className={inp} />
           <button data-testid="upload-logo-btn" onClick={() => fileRef.current?.click()} disabled={uploading}
             className="mt-2 inline-flex items-center gap-2 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50 clara-trans disabled:opacity-60">
-            <Camera className="h-4 w-4" /> {logo ? "Change logo" : "Upload logo"}
+            {logo ? "Change logo" : "Upload logo"}
           </button>
           <input ref={fileRef} data-testid="logo-file-input" type="file" accept="image/*" className="hidden" onChange={onFile} />
         </div>
@@ -123,7 +123,7 @@ export function BrandingForm({ onSaved, compact = false, onPreview }) {
 
       <button data-testid="save-branding-btn" onClick={save} disabled={busy}
         className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full clara-trans disabled:opacity-60">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {compact ? "Save & continue" : "Save branding"}
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {compact ? "Save & continue" : "Save branding"}
       </button>
     </div>
   );
@@ -164,7 +164,6 @@ export default function Branding() {
       <div className="grid gap-5 items-start lg:grid-cols-[minmax(0,1fr)_380px]">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-[28px] bg-white clara-soft p-6 min-w-0">
           <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#7380b6]/10 text-[#5f6ca3]"><Palette className="h-[18px] w-[18px]" /></span>
             Brand identity
           </h2>
           <BrandingForm onPreview={setPreview} />

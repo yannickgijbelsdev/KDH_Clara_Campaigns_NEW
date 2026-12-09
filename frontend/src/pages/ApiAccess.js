@@ -7,19 +7,15 @@ import { toast } from "sonner";
 import { motion } from "framer-motion";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
-import {
-  Code2, Copy, RefreshCw, ExternalLink, CheckCircle2, AlertTriangle, Loader2, Check,
-  Tag, Plus, Trash2, Globe, BookOpen, Link2,
-} from "lucide-react";
+import { Copy, Loader2, Trash2 } from "lucide-react";
 
 const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 const copy = (t) => { navigator.clipboard.writeText(t); toast.success("Copied to clipboard"); };
 
-function Card({ icon: Icon, tint, title, desc, children, testid }) {
+function Card({ title, desc, children, testid }) {
   return (
     <div className="rounded-[28px] bg-white clara-soft p-6" data-testid={testid}>
       <div className="flex items-start gap-3 mb-5">
-        <span className={`flex h-9 w-9 items-center justify-center rounded-xl shrink-0 ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
         <div>
           <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
           {desc && <p className="text-sm text-slate-500 mt-0.5">{desc}</p>}
@@ -49,13 +45,13 @@ function CategoriesCard() {
   };
 
   return (
-    <Card icon={Tag} tint="bg-amber-50 text-amber-600" title="Categories" testid="categories-card"
+    <Card title="Categories" testid="categories-card"
       desc="Subscribers pick these on your form. Target them when sending a newsletter.">
       <div className="flex items-center gap-2 mb-4">
         <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-1" />
         <input data-testid="category-name-input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="New category name" className={inp} />
-        <button data-testid="add-category-btn" onClick={add} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full shrink-0"><Plus className="h-4 w-4" /> Add</button>
+        <button data-testid="add-category-btn" onClick={add} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full shrink-0">Add</button>
       </div>
       {!cats.length ? (
         <p className="text-sm text-slate-400 py-2">No categories yet. Add your first one above.</p>
@@ -115,12 +111,11 @@ export default function ApiAccess() {
   if (!s) return (
     <AppLayout title="API & Subscribe form">
       <div data-testid="api-load-error" className="max-w-md mx-auto text-center rounded-[28px] bg-white clara-soft p-10 mt-6">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-4"><AlertTriangle className="h-6 w-6" /></span>
         <h2 className="text-[15px] font-semibold text-slate-900 text-lg mb-1">Couldn't load API access</h2>
         <p className="text-sm text-slate-500 mb-6">Something went wrong loading this page. Please try again.</p>
         <button data-testid="api-load-retry" onClick={() => { setFailed(false); load(); }}
           className="inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors">
-          <RefreshCw className="h-4 w-4" /> Retry
+          Retry
         </button>
       </div>
     </AppLayout>
@@ -136,7 +131,6 @@ export default function ApiAccess() {
         <div className="xl:col-span-2 space-y-5">
           {notConfigured && (
             <div data-testid="api-not-configured-banner" className="flex items-center gap-4 bg-amber-50/70 rounded-2xl clara-soft ring-1 ring-amber-100/70 p-4">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600 shrink-0"><AlertTriangle className="h-[18px] w-[18px]" /></span>
               <div className="text-sm text-slate-600 leading-snug">
                 <b className="text-slate-900">Not set up yet.</b> No website is linked, so your subscribe form isn't connected anywhere. Add your website below and place the embed code on your site to start collecting subscribers.
               </div>
@@ -144,33 +138,32 @@ export default function ApiAccess() {
           )}
 
           {/* Connection status */}
-          <Card icon={s.connected ? CheckCircle2 : Link2} tint={s.connected ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}
-            title="Connection status" testid="connection-card"
+          <Card title="Connection status" testid="connection-card"
             desc={s.connected ? "Your form is connected and receiving subscribers." : "Once your website loads the form or someone subscribes, this turns green."}>
             <div className="flex items-center gap-2">
               <span className={`inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-full ${s.connected ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
-                {s.connected ? <><CheckCircle2 className="h-4 w-4" /> Connected</> : <><AlertTriangle className="h-4 w-4" /> Not connected</>}
+                {s.connected ? <>Connected</> : <>Not connected</>}
               </span>
               {s.last_used_at && <span className="text-xs text-slate-400">Last activity: {new Date(s.last_used_at).toLocaleString()}</span>}
             </div>
           </Card>
 
           {/* Form URL + website */}
-          <Card icon={Globe} tint="bg-sky-50 text-sky-600" title="Your subscribe form" testid="form-url-card"
+          <Card title="Your subscribe form" testid="form-url-card"
             desc="Share this link or embed it. This is the hosted form people fill in.">
             <label className="block text-xs font-medium text-slate-600 mb-1">Form URL</label>
             <div className="flex items-center gap-2 mb-4">
               <input readOnly data-testid="form-url" value={s.public_url || ""} className={`${inp} font-mono text-xs`} />
               <button onClick={() => copy(s.public_url)} className="p-2.5 border border-slate-200 rounded-xl hover:bg-slate-50 shrink-0"><Copy className="h-4 w-4 text-slate-500" /></button>
               <a href={s.public_url} target="_blank" rel="noopener noreferrer" data-testid="preview-form-link"
-                className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl shrink-0"><ExternalLink className="h-4 w-4" /> Preview</a>
+                className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl shrink-0">Preview</a>
             </div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Your website (where the form lives)</label>
             <input data-testid="website-input" value={s.website} onChange={(e) => setS({ ...s, website: e.target.value })} placeholder="https://yourcompany.com" className={inp} />
           </Card>
 
           {/* Editable form */}
-          <Card icon={Code2} tint="bg-rose-50 text-rose-600" title="Edit the form" testid="edit-form-card"
+          <Card title="Edit the form" testid="edit-form-card"
             desc="Customize the wording. Your logo and colours come from Branding automatically.">
             <div className="space-y-3">
               <div>
@@ -223,7 +216,7 @@ export default function ApiAccess() {
 
               <button data-testid="save-subscribe-settings-btn" onClick={save} disabled={busy}
                 className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save form
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save form
               </button>
             </div>
           </Card>
@@ -231,13 +224,13 @@ export default function ApiAccess() {
           <CategoriesCard />
 
           {/* API key + docs */}
-          <Card icon={BookOpen} tint="bg-indigo-50 text-indigo-600" title="API key & embed code" testid="api-key-card"
+          <Card title="API key & embed code" testid="api-key-card"
             desc="Put this on your website so visitors can subscribe.">
             <label className="block text-xs font-medium text-slate-600 mb-1">API key</label>
             <div className="flex items-center gap-2 mb-4">
               <input readOnly data-testid="api-key" value={s.api_key || ""} className={`${inp} font-mono text-xs`} />
               <button onClick={() => copy(s.api_key)} className="p-2.5 border border-slate-200 rounded-xl hover:bg-slate-50 shrink-0"><Copy className="h-4 w-4 text-slate-500" /></button>
-              <button data-testid="regen-key-btn" onClick={regen} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 border border-slate-200 rounded-xl hover:bg-slate-50 shrink-0"><RefreshCw className="h-4 w-4" /> Regenerate</button>
+              <button data-testid="regen-key-btn" onClick={regen} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 border border-slate-200 rounded-xl hover:bg-slate-50 shrink-0">Regenerate</button>
             </div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Embed a subscribe button</label>
             <pre className="relative bg-slate-900 text-slate-100 text-xs rounded-xl p-4 overflow-x-auto mb-2"><code>{s.embed_snippet}</code>

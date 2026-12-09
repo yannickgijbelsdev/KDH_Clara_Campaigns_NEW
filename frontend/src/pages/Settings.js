@@ -6,20 +6,14 @@ import api, { formatApiErrorDetail } from "@/lib/api";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "@/components/ConfirmDialog";
-import {
-  ShieldCheck, Mail, User, KeyRound, Camera, Loader2, Check, RefreshCw,
-  Copy, Download, X, ScanLine,
-} from "lucide-react";
+import { Loader2, Copy, Download, X } from "lucide-react";
 
 const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 outline-none";
 
-function Card({ icon: Icon, tint, title, children }) {
+function Card({ title, children }) {
   return (
     <div className="rounded-[28px] bg-white clara-soft p-6">
-      <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
-        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
-        {title}
-      </h2>
+      <h2 className="text-base font-semibold text-slate-900 mb-5">{title}</h2>
       {children}
     </div>
   );
@@ -51,7 +45,7 @@ function AvatarCard() {
   };
 
   return (
-    <Card icon={Camera} tint="bg-rose-50 text-rose-600" title="Profile photo">
+    <Card title="Profile photo">
       <div className="flex items-center gap-5">
         <div className="relative">
           {av && !broken
@@ -64,7 +58,7 @@ function AvatarCard() {
         <div>
           <button data-testid="upload-avatar-btn" onClick={() => fileRef.current?.click()} disabled={busy}
             className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full clara-trans disabled:opacity-60">
-            <Camera className="h-4 w-4" /> {av ? "Change photo" : "Upload photo"}
+            {av ? "Change photo" : "Upload photo"}
           </button>
           <p className="text-xs text-slate-400 mt-2">JPG, PNG or WEBP — up to 5 MB.</p>
           <input ref={fileRef} data-testid="avatar-file-input" type="file" accept="image/*" className="hidden" onChange={onFile} />
@@ -95,7 +89,7 @@ function PasswordCard() {
   };
 
   return (
-    <Card icon={KeyRound} tint="bg-indigo-50 text-indigo-600" title="Change password">
+    <Card title="Change password">
       <div className="space-y-3 max-w-md">
         <input data-testid="current-password" type="password" placeholder="Current password" value={f.current_password}
           onChange={(e) => setF({ ...f, current_password: e.target.value })} className={inp} />
@@ -105,7 +99,7 @@ function PasswordCard() {
           onChange={(e) => setF({ ...f, confirm: e.target.value })} className={inp} />
         <button data-testid="save-password-btn" onClick={submit} disabled={busy || !f.current_password || !f.new_password}
           className="inline-flex items-center gap-2 text-sm px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full clara-trans disabled:opacity-60">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Update password
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Update password
         </button>
       </div>
     </Card>
@@ -133,8 +127,8 @@ function CodesModal({ codes, onClose }) {
           {codes.map((c) => <div key={c} data-testid="backup-code" className="select-all text-center py-1">{c}</div>)}
         </div>
         <div className="flex gap-2 mt-4">
-          <button onClick={copy} className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2.5 border border-slate-200 rounded-full hover:bg-slate-50"><Copy className="h-4 w-4" /> Copy</button>
-          <button onClick={download} className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2.5 border border-slate-200 rounded-full hover:bg-slate-50"><Download className="h-4 w-4" /> Download</button>
+          <button onClick={copy} className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2.5 border border-slate-200 rounded-full hover:bg-slate-50">Copy</button>
+          <button onClick={download} className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2.5 border border-slate-200 rounded-full hover:bg-slate-50">Download</button>
         </div>
       </motion.div>
     </div>
@@ -191,10 +185,9 @@ function MfaCard() {
   };
 
   return (
-    <Card icon={ShieldCheck} tint="bg-emerald-50 text-emerald-600" title="Two-factor authentication">
+    <Card title="Two-factor authentication">
       <div className="flex items-center justify-between bg-emerald-50/70 rounded-2xl p-4 mb-4">
         <div className="flex items-center gap-3">
-          <KeyRound className="h-5 w-5 text-emerald-600" />
           <div>
             <div className="text-sm font-medium text-emerald-800">Authenticator app active</div>
             <div className="text-xs text-emerald-700">A 6-digit code is required at every login.</div>
@@ -213,7 +206,7 @@ function MfaCard() {
         </div>
         <button data-testid="regen-backup-codes-btn" onClick={regenerate} disabled={busy}
           className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50 clara-trans disabled:opacity-60">
-          <RefreshCw className="h-4 w-4" /> {status?.generated ? "Regenerate" : "Generate"}
+          {status?.generated ? "Regenerate" : "Generate"}
         </button>
       </div>
 
@@ -225,7 +218,7 @@ function MfaCard() {
         </div>
         <button data-testid="reset-mfa-btn" onClick={startReset} disabled={busy}
           className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-rose-200 text-rose-600 rounded-full hover:bg-rose-50 clara-trans disabled:opacity-60">
-          <ScanLine className="h-4 w-4" /> Reset MFA
+          Reset MFA
         </button>
       </div>
 
@@ -245,7 +238,7 @@ function MfaCard() {
                 <button onClick={closeVerify} className="flex-1 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
                 <button data-testid="mfa-verify-submit" onClick={submitVerify} disabled={busy || !verifyPw || verifyCode.trim().length < 6}
                   className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Continue
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Continue
                 </button>
               </div>
             </div>
@@ -270,7 +263,7 @@ function MfaCard() {
                     <button onClick={() => setReset(null)} className="flex-1 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
                     <button data-testid="confirm-reset-mfa-btn" onClick={confirmReset} disabled={busy || code.length !== 6}
                       className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Confirm
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Confirm
                     </button>
                   </div>
                 </div>
@@ -290,15 +283,13 @@ export default function Settings() {
   return (
     <AppLayout title="Account & Security" subtitle="Manage your profile, password and two-factor authentication">
       <div className="grid gap-5 xl:grid-cols-2 items-start [&>*]:min-w-0">
-        <Card icon={User} tint="bg-slate-100 text-slate-600" title="Account details">
+        <Card title="Account details">
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-3">
-              <Mail className="h-4 w-4 text-slate-400" />
               <span className="text-slate-500 w-24">Email</span>
               <span className="text-slate-800 font-medium" data-testid="account-email">{user?.email}</span>
             </div>
             <div className="flex items-center gap-3">
-              <User className="h-4 w-4 text-slate-400" />
               <span className="text-slate-500 w-24">Name</span>
               <span className="text-slate-800 font-medium">{user?.name}</span>
             </div>

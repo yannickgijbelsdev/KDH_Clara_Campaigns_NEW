@@ -5,7 +5,7 @@ import { formatDistanceToNow, format } from "date-fns";
 import AppLayout, { PrimaryButton, avatarUrl } from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { BarChart3, Pencil, Trash2, Plus, Mail, Clock, CalendarX2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 function ScheduledCountdown({ at }) {
@@ -31,7 +31,7 @@ function ScheduledCountdown({ at }) {
   return (
     <span data-testid="schedule-countdown"
       className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-full px-2.5 py-0.5">
-      <Clock className="h-3 w-3" /> {label}
+      {label}
     </span>
   );
 }
@@ -115,10 +115,9 @@ export default function Campaigns() {
 
   return (
     <AppLayout title="Campaigns" subtitle={`${items.length} campaign(s)`}
-      actions={<PrimaryButton testid="new-campaign-btn" icon={Plus} onClick={() => navigate("/campaigns/new")}>New campaign</PrimaryButton>}>
+      actions={<PrimaryButton testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}>New campaign</PrimaryButton>}>
       {!items.length ? (
         <div className="bg-white rounded-xl border border-slate-200 p-16 text-center text-slate-400">
-          <Mail className="h-12 w-12 mx-auto mb-4 opacity-40" />
           <p className="text-sm mb-4">No campaigns created yet.</p>
           <button onClick={() => navigate("/campaigns/new")} className="bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2 rounded-full">
             Create your first newsletter
@@ -170,16 +169,16 @@ export default function Campaigns() {
                 {c.status === "scheduled" && (
                   <button data-testid={`unschedule-${c.id}`} onClick={(e) => unschedule(c.id, e)}
                     className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-sky-200 bg-sky-50 text-sky-700 rounded-full hover:bg-sky-100 transition-colors">
-                    <CalendarX2 className="h-4 w-4" /> Cancel schedule
+                    Cancel schedule
                   </button>
                 )}
                 <button data-testid={`analytics-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}/analytics`)}
                   className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-700 transition-colors">
-                  <BarChart3 className="h-4 w-4" /> Analytics
+                  Analytics
                 </button>
                 <button data-testid={`edit-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}`)}
                   className="inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-700 transition-colors">
-                  <Pencil className="h-4 w-4" /> Edit
+                  Edit
                 </button>
                 <button data-testid={`delete-${c.id}`} onClick={(e) => remove(c.id, e)}
                   className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors" title="Delete">

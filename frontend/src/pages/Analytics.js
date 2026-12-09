@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import AppLayout, { HeaderButton } from "@/components/AppLayout";
 import { RateRing, SERIES } from "@/components/charts";
 import api from "@/lib/api";
-import { ArrowLeft, Send, MailOpen, MousePointerClick, RefreshCw, ExternalLink } from "lucide-react";
+import { Send, MailOpen, MousePointerClick, RefreshCw } from "lucide-react";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
 
@@ -50,7 +50,7 @@ export default function Analytics() {
     <AppLayout title={data.campaign.name} subtitle={data.campaign.subject || "No subject"}
       actions={<>
         {data.campaign.simulated && <span className="h-9 px-3.5 inline-flex items-center rounded-full bg-amber-100 text-amber-800 text-[12px] font-semibold">Simulation mode</span>}
-        <HeaderButton icon={ArrowLeft} onClick={() => navigate("/campaigns")}>Campaigns</HeaderButton>
+        <HeaderButton onClick={() => navigate("/campaigns")}>Campaigns</HeaderButton>
         <HeaderButton icon={RefreshCw} onClick={load} aria-label="Refresh" />
       </>}>
 
@@ -63,7 +63,7 @@ export default function Analytics() {
               <div key={st.key} data-testid={`analytics-stat-${st.label}`}>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="flex items-center gap-2.5 text-[13px] text-slate-600">
-                    <span className="h-8 w-8 rounded-xl flex items-center justify-center" style={{ background: st.color + "1f", color: st.color }}><st.icon className="h-4 w-4" /></span>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: st.color }} />
                     {st.label}
                   </span>
                   <span className="tabular-nums text-[13px]"><b className="text-[18px] text-slate-900">{st.value}</b> <span className="text-slate-400">· {st.pct}%</span></span>
@@ -98,7 +98,7 @@ export default function Analytics() {
               <div key={i}>
                 <div className="flex items-center justify-between gap-3 text-[13px] mb-1">
                   <a href={l.url} target="_blank" rel="noreferrer" className="clara-link hover:underline truncate flex items-center gap-1.5 min-w-0">
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{l.url}</span>
+                    <span className="truncate">{l.url}</span>
                   </a>
                   <span className="font-semibold tabular-nums text-slate-900">{l.clicks}</span>
                 </div>

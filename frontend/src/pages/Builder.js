@@ -8,10 +8,7 @@ import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
 import { toast } from "sonner";
 import { safeHtml } from "@/lib/safeHtml";
-import {
-  Type, AlignLeft, Image as ImageIcon, MousePointer, Minus, Space, Images, Share2,
-  Save, Send, Code2, Eye, Trash2, ArrowUp, ArrowDown, Loader2, X, Link2, Check, AlertTriangle, User, Upload,
-} from "lucide-react";
+import { Type, AlignLeft, Image as ImageIcon, MousePointer, Minus, Space, Images, Share2, Save, Send, Trash2, ArrowUp, ArrowDown, Loader2, X, Upload } from "lucide-react";
 
 const MERGE_TAGS = [
   { key: "first_name", label: "First name" },
@@ -190,22 +187,22 @@ export default function Builder() {
             className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${mode === "visual" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>Visual</button>
           <button data-testid="mode-html" onClick={() => { setRawHtml(generateHtml(blocks)); setMode("html"); }}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors flex items-center gap-1 ${mode === "html" ? "bg-slate-900 text-white clara-rail-pill is-active" : "text-slate-600"}`}>
-            <Code2 className="h-3.5 w-3.5" /> HTML</button>
+            HTML</button>
         </div>
         <button data-testid="preview-btn" onClick={() => setShowPreview(true)}
           className="inline-flex items-center gap-1.5 text-sm px-3 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
-          <Eye className="h-4 w-4" /> Preview</button>
+          Preview</button>
         <button data-testid="save-btn" onClick={saveManual} disabled={saving}
           className="inline-flex items-center gap-1.5 text-sm px-3 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save</button>
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
         <button data-testid="send-btn" onClick={async () => { if (await save()) setShowSend(true); }}
           className="inline-flex items-center gap-1.5 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
-          <Send className="h-4 w-4" /> Send</button>
+          Send</button>
         {autoStatus && (
           <span data-testid="autosave-status" className="flex items-center gap-1.5 text-xs text-slate-400 ml-1">
             {autoStatus === "saving"
               ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</>
-              : <><Check className="h-3.5 w-3.5 text-emerald-500" /> Auto-saved</>}
+              : <>Auto-saved</>}
           </span>
         )}
       </div>
@@ -241,7 +238,6 @@ export default function Builder() {
             <div className="bg-slate-100 rounded-xl p-5 min-h-[560px]">
               {!blocks.length ? (
                 <div className="text-center text-slate-400 py-24">
-                  <ImageIcon className="h-10 w-10 mx-auto mb-3 opacity-40" />
                   <p className="text-sm">Add blocks from the left panel</p>
                 </div>
               ) : (
@@ -254,7 +250,6 @@ export default function Builder() {
                       {b.type === "logo" && b.props.link && (
                         <div data-testid="logo-redirect-note"
                           className="absolute bottom-1 left-1 flex items-center gap-1 max-w-[90%] bg-slate-900/85 text-white text-[10px] font-medium px-2 py-1 rounded-full backdrop-blur">
-                          <Link2 className="h-3 w-3 shrink-0" />
                           <span className="truncate">Redirects to {b.props.link}</span>
                         </div>
                       )}
@@ -315,7 +310,7 @@ function TagInserter({ onInsert }) {
   return (
     <div className="mb-3 -mt-1">
       <div className="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1">
-        <User className="h-3 w-3" /> Personalize
+        Personalize
       </div>
       <div className="flex flex-wrap gap-1.5 mb-2">
         {MERGE_TAGS.map((t) => (
@@ -393,7 +388,7 @@ function ImageUploader({ testid, onUploaded }) {
       <input ref={ref} type="file" accept="image/*" className="hidden" onChange={onFile} data-testid={`${testid}-file`} />
       <button type="button" onClick={() => ref.current?.click()} disabled={busy} data-testid={testid}
         className="w-full inline-flex items-center justify-center gap-2 text-sm border border-slate-200 hover:border-[#7380b6] hover:text-[var(--clara-link)] text-slate-600 rounded-xl px-3.5 py-2.5 transition-colors disabled:opacity-60">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {busy ? "Uploading…" : "Upload image"}
       </button>
     </div>
@@ -692,7 +687,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
 
           {usesName && missingName.length > 0 && (
             <div data-testid="personalization-warning" className="mt-4 text-xs rounded-lg p-3 border bg-amber-50 border-amber-200 text-amber-800">
-              <div className="font-semibold flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> Name can't be personalized for {missingName.length} contact(s)</div>
+              <div className="font-semibold flex items-center gap-1.5">Name can't be personalized for {missingName.length} contact(s)</div>
               <p className="mt-1 leading-relaxed">Your newsletter uses a name field, but these recipients have no name filled in — their greeting will show up blank. Add their name in Contacts to personalize the email.</p>
               <div className="mt-2 max-h-28 overflow-y-auto flex flex-wrap gap-1.5">
                 {missingName.map((c) => (
@@ -724,14 +719,14 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
         <div className="px-5 py-4 border-t border-slate-200 flex items-center gap-2">
           <button data-testid="send-test-btn" onClick={sendTest} disabled={testing || !campaignId}
             className="px-4 py-2 text-sm border border-[#7380b6] text-[var(--clara-link)] hover:bg-[#7380b6]/5 rounded-full flex items-center gap-2 disabled:opacity-50">
-            {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Send test to myself
           </button>
           <div className="flex-1" />
           <button onClick={onClose} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
           <button data-testid="confirm-send-btn" onClick={doSend} disabled={sending || count === 0}
             className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full flex items-center gap-2 disabled:opacity-50">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {when === "schedule" ? "Schedule" : `Send to ${count}`}
           </button>
         </div>

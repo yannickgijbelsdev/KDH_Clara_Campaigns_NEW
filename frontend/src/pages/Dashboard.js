@@ -8,7 +8,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { SkyIcon } from "@/components/SkyScene";
 import { ChartTooltip, LegendChips, Gradient, RateRing, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
-import { ChevronRight, Mail, Search, FileEdit, CalendarClock, UserMinus } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 
 const TAG = {
   sent: "bg-emerald-50 text-emerald-700",
@@ -73,9 +73,9 @@ export default function Dashboard() {
     const drafts = campaigns.filter((c) => c.status === "draft").length;
     const scheduled = campaigns.filter((c) => c.status === "scheduled").length;
     const list = [];
-    if (drafts) list.push({ id: "drafts", icon: FileEdit, tint: "bg-[#7380b6]/10 text-[#5f6ca3]", value: drafts, label: `draft${drafts === 1 ? "" : "s"} to finish`, onClick: () => navigate("/campaigns") });
-    if (scheduled) list.push({ id: "scheduled", icon: CalendarClock, tint: "bg-sky-50 text-sky-600", value: scheduled, label: `scheduled to send`, onClick: () => navigate("/campaigns") });
-    if (data?.total_unsubscribed) list.push({ id: "unsub", icon: UserMinus, tint: "bg-red-50 text-red-600", value: data.total_unsubscribed, label: "unsubscribed", onClick: () => navigate("/contacts") });
+    if (drafts) list.push({ id: "drafts", value: drafts, label: `draft${drafts === 1 ? "" : "s"} to finish`, onClick: () => navigate("/campaigns") });
+    if (scheduled) list.push({ id: "scheduled", value: scheduled, label: `scheduled to send`, onClick: () => navigate("/campaigns") });
+    if (data?.total_unsubscribed) list.push({ id: "unsub", value: data.total_unsubscribed, label: "unsubscribed", onClick: () => navigate("/contacts") });
     return list;
   }, [campaigns, data, navigate]);
 
@@ -117,7 +117,6 @@ export default function Dashboard() {
             {attention.map((it, i) => (
               <motion.button key={it.id} {...rise(i + 1)} type="button" onClick={it.onClick} data-testid={`attention-${it.id}`}
                 className="group flex items-center gap-3.5 p-4 rounded-[22px] bg-white clara-soft clara-hover text-left">
-                <span className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center ${it.tint}`}><it.icon className="w-5 h-5" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[22px] leading-none font-bold text-slate-900 tabular-nums">{it.value}</span>
                   <span className="block mt-1 text-[12.5px] text-slate-500 truncate">{it.label}</span>
@@ -166,7 +165,6 @@ export default function Dashboard() {
             </div>
             {!campaigns.length ? (
               <div className="clara-well px-4 py-10 text-center text-sm text-slate-500">
-                <Mail className="h-8 w-8 mx-auto mb-3 opacity-40" />
                 No campaigns yet. Create your first newsletter.
               </div>
             ) : !filtered.length ? (
@@ -179,10 +177,7 @@ export default function Dashboard() {
                   return (
                     <button key={c.id} data-testid={`recent-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}/analytics`)}
                       className="w-full flex items-center gap-3 px-2 py-2.5 rounded-2xl hover:bg-slate-50 text-left">
-                      <span className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 shrink-0">
-                        <Mail className="h-4 w-4 text-slate-500" />
-                        <span className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${DOT[c.status] || DOT.draft}`} />
-                      </span>
+                      <span className={`h-2.5 w-2.5 rounded-full shrink-0 ml-1 ${DOT[c.status] || DOT.draft}`} />
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm font-medium text-slate-900 truncate">{c.name}</span>
                         <span className="block text-xs text-slate-500 truncate">{sent} sent · {c.stats?.opened || 0} opened · {c.stats?.clicked || 0} clicked</span>

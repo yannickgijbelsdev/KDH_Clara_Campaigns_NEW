@@ -4,7 +4,7 @@ import {
   AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
-import { Send, MailOpen, MousePointerClick, UserPlus, Loader2, CalendarDays, Clock } from "lucide-react";
+import { Send, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { PageTabs } from "@/components/AppLayout";
 import { ChartTooltip, LegendChips, Gradient, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
@@ -19,11 +19,10 @@ const SEND_TYPE_META = {
 };
 const PRESETS = [{ label: "7 days", days: 7 }, { label: "30 days", days: 30 }, { label: "90 days", days: 90 }];
 
-function Kpi({ icon: Icon, label, value, sub, tint, testid, spark, color }) {
+function Kpi({ label, value, sub, testid, spark, color }) {
   return (
     <div data-testid={testid} className="rounded-[22px] bg-white clara-soft p-4 pb-3 flex flex-col">
       <div className="flex items-center gap-2.5">
-        <span className={`h-9 w-9 rounded-2xl flex items-center justify-center ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
         <span className="text-[13px] text-slate-500">{label}</span>
       </div>
       <div className="mt-3 flex items-baseline gap-2">
@@ -183,10 +182,10 @@ export default function AnalyticsPanel() {
         <>
           {/* KPI cards with a small trend line */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Kpi testid="kpi-emails" icon={Send} label="Emails delivered" value={t.emails_sent} sub={`${t.campaigns_sent ?? 0} campaigns`} tint="bg-[#7380b6]/10 text-[#5f6ca3]" spark={spark("sent")} color={SERIES.sent.color} />
-            <Kpi testid="kpi-open-rate" icon={MailOpen} label="Open rate" value={`${t.open_rate ?? 0}%`} sub={`${t.opened ?? 0} opens`} tint="bg-emerald-50 text-emerald-600" spark={spark("opened")} color={SERIES.opened.color} />
-            <Kpi testid="kpi-click-rate" icon={MousePointerClick} label="Click rate" value={`${t.click_rate ?? 0}%`} sub={`${t.clicked ?? 0} clicks`} tint="bg-amber-50 text-amber-600" spark={spark("clicked")} color={SERIES.clicked.color} />
-            <Kpi testid="kpi-added" icon={UserPlus} label="New subscribers" value={t.subscribers_added} sub={`${t.unsubscribed ?? 0} left`} tint="bg-sky-50 text-sky-600" spark={(data.subscriber_growth || []).map((d) => d.added || 0)} color="#38bdf8" />
+            <Kpi testid="kpi-emails" label="Emails delivered" value={t.emails_sent} sub={`${t.campaigns_sent ?? 0} campaigns`} spark={spark("sent")} color={SERIES.sent.color} />
+            <Kpi testid="kpi-open-rate" label="Open rate" value={`${t.open_rate ?? 0}%`} sub={`${t.opened ?? 0} opens`} spark={spark("opened")} color={SERIES.opened.color} />
+            <Kpi testid="kpi-click-rate" label="Click rate" value={`${t.click_rate ?? 0}%`} sub={`${t.clicked ?? 0} clicks`} spark={spark("clicked")} color={SERIES.clicked.color} />
+            <Kpi testid="kpi-added" label="New subscribers" value={t.subscribers_added} sub={`${t.unsubscribed ?? 0} left`} spark={(data.subscriber_growth || []).map((d) => d.added || 0)} color="#38bdf8" />
           </div>
           <div className="flex flex-wrap gap-2 -mt-1" data-testid="kpi-small">
             <MiniStat testid="kpi-campaigns" label="Campaigns sent" value={t.campaigns_sent} />
@@ -300,7 +299,7 @@ export default function AnalyticsPanel() {
 
           {/* Calendar + day detail */}
           <div className="grid lg:grid-cols-2 gap-5">
-            <Panel testid="analytics-calendar" title="Activity calendar" action={<span className="text-xs text-slate-400 flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> click a day</span>}>
+            <Panel testid="analytics-calendar" title="Activity calendar" action={<span className="text-xs text-slate-400 flex items-center gap-1">click a day</span>}>
               <div className="flex flex-col items-center">
                 <Calendar
                   mode="single"
@@ -363,7 +362,7 @@ export default function AnalyticsPanel() {
 
           {/* Best time to send (opens heatmap) */}
           <Panel testid="chart-besttime" title="Best time to send"
-            action={<span className="text-xs text-slate-400 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {data.open_times?.timezone || "UTC"}</span>}>
+            action={<span className="text-xs text-slate-400 flex items-center gap-1">{data.open_times?.timezone || "UTC"}</span>}>
             {!bestTime.max ? (
               <div className="text-sm text-slate-400 py-10 text-center">No opens tracked yet — once recipients open your emails, we'll show you the best day &amp; hour to send.</div>
             ) : (

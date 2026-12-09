@@ -4,7 +4,7 @@ import AppLayout, { PageTabs } from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
-import { Upload, Plus, Trash2, Search, Users, X, FileSpreadsheet, Download, History, Loader2, AlertTriangle, Pencil } from "lucide-react";
+import { Trash2, Search, X, History, Loader2, Pencil } from "lucide-react";
 import { BearLoader } from "@/components/BearLoader";
 import { withMinDelay } from "@/lib/useLoadingGate";
 
@@ -222,19 +222,19 @@ export default function Contacts() {
     <div className="flex gap-2">
       <button data-testid="export-csv-btn" onClick={exportCsv}
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
-        <Download className="h-4 w-4" /> Export
+        Export
       </button>
       <button data-testid="import-csv-btn" onClick={() => setShowImport(true)}
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
-        <Upload className="h-4 w-4" /> Import CSV
+        Import CSV
       </button>
       <button data-testid="delete-all-btn" onClick={deleteAll}
         className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
-        <Trash2 className="h-4 w-4" /> Delete all
+        Delete all
       </button>
       <button data-testid="add-contact-btn" onClick={() => setShowAdd(true)}
         className="inline-flex items-center gap-2 h-11 px-4 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
-        <Plus className="h-4 w-4" /> Contact
+        Contact
       </button>
     </div>
   );
@@ -255,7 +255,6 @@ export default function Contacts() {
       <div className="bg-white rounded-[22px] clara-soft overflow-hidden">
         {!filtered.length ? (
           <div className="p-16 text-center text-slate-400">
-            <Users className="h-12 w-12 mx-auto mb-4 opacity-40" />
             <p className="text-sm">No contacts yet. Add one or import a CSV.</p>
           </div>
         ) : (
@@ -364,7 +363,6 @@ export default function Contacts() {
             <div className="space-y-4">
               <div data-testid="csv-dropzone" onClick={() => fileRef.current?.click()}
                 className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center cursor-pointer hover:border-rose-400 hover:bg-rose-50/40 transition-colors">
-                <FileSpreadsheet className="h-9 w-9 mx-auto mb-2 text-slate-400" />
                 {importFile
                   ? <p className="text-sm text-slate-800 font-medium" data-testid="csv-filename">{importFile.name}</p>
                   : <p className="text-sm text-slate-600 font-medium">Click to choose a CSV file</p>}
@@ -396,13 +394,12 @@ export default function Contacts() {
 
               <button data-testid="start-import-btn" onClick={analyzeImport} disabled={!importFile || analyzing}
                 className="w-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2.5 rounded-full flex items-center justify-center gap-2 disabled:opacity-50">
-                {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import
+                {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Import
               </button>
             </div>
           ) : (
             <div className="space-y-4" data-testid="import-overwrite-prompt">
               <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
-                <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-sm text-slate-700">
                   <b>{analysis.duplicates} contact(s)</b> in this file already exist.
                   {analysis.new > 0 && <> {analysis.new} new contact(s) will be added.</>}

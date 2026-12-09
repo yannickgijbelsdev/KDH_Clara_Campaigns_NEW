@@ -4,21 +4,21 @@ import api, { formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Gem, Sparkles, Rocket, Loader2, X, Mail } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 const PLANS = [
   {
-    id: "free", name: "Free", price: "€0", cadence: "forever", icon: Gem, paid: false,
+    id: "free", name: "Free", price: "€0", cadence: "forever", paid: false,
     tagline: "Get started and try Clara.",
     features: ["5 campaigns per week", "1 workspace", "CSV import & contacts", "Open & click tracking", "Simulation sending"],
   },
   {
-    id: "pro", name: "Pro", price: "Custom", cadence: "per month", icon: Sparkles, paid: true, popular: true,
+    id: "pro", name: "Pro", price: "Custom", cadence: "per month", paid: true, popular: true,
     tagline: "For growing newsletters.",
     features: ["30 campaigns per month", "SMTP sending", "Categories & segments", "Subscribe form & API", "Priority email support"],
   },
   {
-    id: "enterprise", name: "Enterprise", price: "Custom", cadence: "tailored", icon: Rocket, paid: true,
+    id: "enterprise", name: "Enterprise", price: "Custom", cadence: "tailored", paid: true,
     tagline: "For teams and high volume.",
     features: ["Unlimited campaigns", "Multiple workspaces", "Dedicated onboarding", "Advanced analytics", "Priority support & SLA"],
   },
@@ -61,13 +61,11 @@ export default function Plans() {
                 : p.popular ? "ring-2 ring-rose-500" : "ring-1 ring-transparent"}`}>
               {isCurrent ? (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#7380b6] text-white text-[11px] font-semibold px-3 py-1 rounded-full flex items-center gap-1">
-                  <Check className="h-3 w-3" /> Current plan
+                  Current plan
                 </span>
               ) : p.popular ? (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[11px] font-semibold px-3 py-1 rounded-full">Most popular</span>
               ) : null}
-              <span className={`flex h-11 w-11 items-center justify-center rounded-2xl mb-4 ${
-                isCurrent ? "bg-[#7380b6]/10 text-[var(--clara-link)]" : p.paid ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}><p.icon className="h-5 w-5" /></span>
               <h2 className="font-display text-xl font-bold text-slate-900">{p.name}</h2>
               <p className="text-sm text-slate-500 mt-0.5 mb-4">{p.tagline}</p>
               <div className="mb-5">
@@ -77,7 +75,7 @@ export default function Plans() {
               <ul className="space-y-2.5 mb-6 flex-1">
                 {p.features.map((f) => (
                   <li key={f} className="flex items-start gap-2.5 text-sm text-slate-600">
-                    <Check className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" /> {f}
+                    {f}
                   </li>
                 ))}
               </ul>
@@ -107,7 +105,6 @@ export default function Plans() {
               onClick={(e) => e.stopPropagation()} data-testid="quote-popup"
               className="w-full max-w-md rounded-[28px] bg-white clara-soft shadow-2xl overflow-hidden">
               <div className="bg-gradient-to-br from-rose-500 to-rose-700 text-white px-7 py-6">
-                <Mail className="h-7 w-7 mb-2" />
                 <h2 className="font-display text-xl font-bold">Request received!</h2>
               </div>
               <div className="px-7 py-6">

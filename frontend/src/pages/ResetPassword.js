@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { Wordmark } from "@/components/Logo";
 import { PASSWORD_MIN } from "@/pages/Login";
-import { Loader2, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function ResetPassword() {
@@ -53,7 +53,6 @@ export default function ResetPassword() {
         ) : (
           <>
             <div className="flex items-center gap-2 mb-1">
-              <ShieldCheck className="h-6 w-6 text-[var(--clara-link)]" />
               <h1 className="font-display text-2xl font-bold text-slate-900">Set a new password</h1>
             </div>
             <p className="text-sm text-slate-500 mb-6">Choose a strong password of at least {PASSWORD_MIN} characters.</p>

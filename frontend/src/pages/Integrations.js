@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import AppLayout from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { toast } from "sonner";
-import { CheckCircle2, AlertTriangle, Loader2, Save, Server, Send, Trash2, BookOpen, Clock } from "lucide-react";
+import { Loader2, Save, Send } from "lucide-react";
 
 const SECURITY_OPTIONS = [
   { value: "starttls", label: "STARTTLS (port 587)" },
@@ -97,16 +97,13 @@ export default function Integrations() {
       <div className="max-w-3xl">
         <div className="bg-white rounded-[22px] clara-soft overflow-hidden" data-testid="smtp-config-card">
           <div className="flex items-center gap-4 p-6 border-b border-slate-100">
-            <div className="h-12 w-12 rounded-xl bg-[#7380b6]/10 flex items-center justify-center">
-              <Server className="h-6 w-6 text-[var(--clara-link)]" />
-            </div>
             <div className="flex-1">
               <h2 className="text-[15px] font-semibold text-slate-900">SMTP server</h2>
               <p className="text-sm text-slate-500">Newsletters are sent through this workspace's SMTP server.</p>
             </div>
             {cfg.configured && (
               <span data-testid="smtp-status-badge" className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Configured
+                Configured
               </span>
             )}
           </div>
@@ -118,9 +115,6 @@ export default function Integrations() {
               <>
                 {!cfg.configured && (
                   <div className="flex items-center gap-4 bg-amber-50/70 rounded-2xl clara-soft ring-1 ring-amber-100/70 p-4 mb-5">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600 shrink-0">
-                      <AlertTriangle className="h-[18px] w-[18px]" />
-                    </span>
                     <div className="text-sm text-slate-600 leading-snug">
                       <b className="text-slate-900">Not configured yet.</b> Until an SMTP server is set up, campaigns are sent in simulation mode (tracking works, but no real email goes out).
                     </div>
@@ -197,16 +191,16 @@ export default function Integrations() {
                 <div className="flex flex-wrap items-center gap-3 mt-6">
                   <button data-testid="save-smtp-config" onClick={save} disabled={saving}
                     className="inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2.5 rounded-full transition-colors disabled:opacity-60">
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
                   </button>
                   <button data-testid="test-smtp-config" onClick={test} disabled={testing || !cfg.configured}
                     className="inline-flex items-center gap-2 border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium px-4 py-2.5 rounded-full transition-colors disabled:opacity-50">
-                    {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send test email
+                    {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Send test email
                   </button>
                   {cfg.configured && (
                     <button data-testid="delete-smtp-config" onClick={remove}
                       className="inline-flex items-center gap-2 text-sm text-rose-600 hover:bg-rose-50 font-medium px-3 py-2.5 rounded-full transition-colors ml-auto">
-                      <Trash2 className="h-4 w-4" /> Delete
+                      Delete
                     </button>
                   )}
                 </div>
@@ -217,9 +211,6 @@ export default function Integrations() {
 
         <div className="mt-5 bg-white rounded-[22px] clara-soft p-6" data-testid="timezone-card">
           <div className="flex items-center gap-4 mb-4">
-            <div className="h-11 w-11 rounded-xl bg-[#7380b6]/10 flex items-center justify-center shrink-0">
-              <Clock className="h-5 w-5 text-[var(--clara-link)]" />
-            </div>
             <div>
               <h3 className="text-[15px] font-semibold text-slate-900">Timezone</h3>
               <p className="text-sm text-slate-500">Scheduled sends and displayed times use this workspace timezone.</p>
@@ -232,7 +223,7 @@ export default function Integrations() {
             </select>
             <button data-testid="save-timezone" onClick={saveTimezone} disabled={savingTz}
               className="inline-flex items-center justify-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors disabled:opacity-60">
-              {savingTz ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
+              {savingTz ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
             </button>
           </div>
           <p className="text-xs text-slate-400 mt-2">Current: <b>{timezone}</b> · {new Date().toLocaleString("en-US", { timeZone: timezone, timeStyle: "short", dateStyle: "medium" })}</p>
@@ -240,7 +231,7 @@ export default function Integrations() {
 
         <div className="mt-5 bg-white rounded-[22px] clara-soft p-6">
           <h3 className="text-[15px] font-semibold text-slate-900 mb-1 flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-[var(--clara-link)]" /> How to set up SMTP
+            How to set up SMTP
           </h3>
           <p className="text-sm text-slate-500 mb-5">Get these details from your email or hosting provider.</p>
           <ol className="space-y-4">
