@@ -521,7 +521,7 @@ export default function Builder() {
 
           {/* ── Canvas ── */}
           <section className="col-span-12 lg:col-span-6 xl:col-span-6 min-w-0">
-            <div className="rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5" style={{ background: style.bg }}
+            <div className="light-scope rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5" style={{ background: style.bg }}
               onClick={() => setSelected(null)}
               onDragOver={(e) => { if (drag) { e.preventDefault(); if (!blocks.length && !dropAt) setDropAt(top(0)); } }}
               onDrop={(e) => doDrop(e, top(blocks.length))} data-testid="builder-canvas">

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check } from "lucide-react";
 import { useRotatingTip } from "@/lib/tips";
 
 export function ProgressOverlay({ open, title, subtitle, steps, onComplete, stepMs = 850 }) {
@@ -35,32 +34,19 @@ export function ProgressOverlay({ open, title, subtitle, steps, onComplete, step
             className="bg-white rounded-[28px] clara-soft w-full max-w-lg px-10 py-9">
             <span className="clara-orbit mx-auto block mb-4" aria-hidden="true"><span /><span /><span /></span>
             <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-slate-900 text-center">{title}</h2>
-            <p className="text-slate-500 text-center mt-1 mb-7">{subtitle}</p>
-            <div className="space-y-5">
-              {steps.map((label, idx) => {
-                const done = idx < active;
-                const current = idx === active;
-                return (
-                  <div key={idx} className="flex items-center gap-4">
-                    <div className="relative h-11 w-11 shrink-0">
-                      {done ? (
-                        <motion.div initial={{ scale: 0.6 }} animate={{ scale: 1 }}
-                          className="h-11 w-11 rounded-full bg-emerald-500 flex items-center justify-center">
-                          <Check className="h-5 w-5 text-white" strokeWidth={3} />
-                        </motion.div>
-                      ) : current ? (
-                        <div className="h-11 w-11 rounded-full border-[3px] border-slate-200 border-t-slate-900 animate-spin" />
-                      ) : (
-                        <div className="h-11 w-11 rounded-full border-[3px] border-slate-200" />
-                      )}
-                    </div>
-                    <span className={`text-lg font-medium transition-colors ${
-                      done ? "text-emerald-600" : current ? "text-slate-900" : "text-slate-400"}`}>
-                      {label}
-                    </span>
-                  </div>
-                );
-              })}
+            <p className="text-slate-500 text-center mt-1 mb-6">{subtitle}</p>
+            {/* The step we're on, one line at a time (no checklist) */}
+            <div className="h-7 flex items-center justify-center" data-testid="progress-step">
+              <AnimatePresence mode="wait">
+                <motion.p key={Math.min(active, steps.length - 1)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.25 }} className="text-[15px] font-medium text-slate-700 text-center">
+                  {steps[Math.min(active, steps.length - 1)]}
+                </motion.p>
+              </AnimatePresence>
+            </div>
+            <div className="mt-4 mx-auto max-w-[220px] h-1 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
+              <motion.div className="h-full bg-[#7380b6] rounded-full" initial={{ width: "0%" }}
+                animate={{ width: `${Math.min(100, (active / Math.max(1, steps.length)) * 100)}%` }} transition={{ duration: 0.4 }} />
             </div>
             <div className="mt-7 rounded-2xl bg-[var(--clara-well)] px-5 py-4 min-h-[68px] flex items-center justify-center">
               <AnimatePresence mode="wait">

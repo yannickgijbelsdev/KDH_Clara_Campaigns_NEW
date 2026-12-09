@@ -7,6 +7,7 @@ import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import McpChatHead from "@/components/McpChatHead";
 import SupportCenter, { HelpButton } from "@/components/SupportCenter";
+import Tour from "@/components/Tour";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { startTour } from "@/lib/useTour";
 import { useTheme, nextChange, formatTime } from "@/lib/theme";
@@ -506,6 +507,7 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       </div>
       <McpChatHead />
       <SupportCenter />
+      <Tour />
       <Dock />
     </div>
     </TooltipProvider>
