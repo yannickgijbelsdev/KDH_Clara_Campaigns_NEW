@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { SkyIcon, SkyAmbience } from "@/components/SkyScene";
 import { ChartTooltip, LegendChips, Gradient, RateRing, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
 import { ChevronRight, Search } from "lucide-react";
+import ScheduledCountdown from "@/components/ScheduledCountdown";
 
 const TAG = {
   sent: "bg-emerald-50 text-emerald-700",
@@ -207,7 +208,14 @@ export default function Dashboard() {
                       <span className={`h-2.5 w-2.5 rounded-full shrink-0 ml-1 ${DOT[c.status] || DOT.draft}`} />
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm font-medium text-slate-900 truncate">{c.name}</span>
-                        <span className="block text-xs text-slate-500 truncate">{sent} sent · {c.stats?.opened || 0} opened · {c.stats?.clicked || 0} clicked</span>
+                        {c.status === "scheduled" && c.scheduled_at ? (
+                          <span className="flex items-center gap-2 mt-0.5 min-w-0">
+                            <ScheduledCountdown at={c.scheduled_at} className="shrink-0" />
+                            <span className="text-xs text-slate-400 truncate">{new Date(c.scheduled_at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                          </span>
+                        ) : (
+                          <span className="block text-xs text-slate-500 truncate">{sent} sent · {c.stats?.opened || 0} opened · {c.stats?.clicked || 0} clicked</span>
+                        )}
                       </span>
                       {rate != null && (
                         <span className="hidden sm:flex items-center gap-2 w-24" title={`${rate}% opened`}>
