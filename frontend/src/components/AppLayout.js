@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import api, { formatApiErrorDetail, API } from "@/lib/api";
 import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
+import McpChatHead from "@/components/McpChatHead";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { startTour } from "@/lib/useTour";
 import { useTheme, nextChange, formatTime } from "@/lib/theme";
@@ -499,6 +500,7 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       </div>
       </div>
 
+      <McpChatHead />
       <Dock />
     </div>
     </TooltipProvider>

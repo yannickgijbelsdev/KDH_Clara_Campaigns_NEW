@@ -1991,7 +1991,9 @@ MAX_BODY_BYTES = 12 * 1024 * 1024
 async def browser_protection(request: Request, call_next):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/"):
         origin = (request.headers.get("origin") or "").rstrip("/")
-        if origin and origin not in _CORS_ORIGINS and not request.url.path.startswith(_PUBLIC_WRITE_PREFIXES):
+        # MCP calls come from AI apps' servers with a connector token, never with our cookie.
+        token_only = request.url.path == "/api/mcp" or request.url.path.startswith("/api/mcp/c/")
+        if origin and origin not in _CORS_ORIGINS and not request.url.path.startswith(_PUBLIC_WRITE_PREFIXES) and not token_only:
             return FastResponse(content='{"detail":"Cross-site request refused"}', status_code=403, media_type="application/json")
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
@@ -2002,6 +2004,9 @@ async def browser_protection(request: Request, call_next):
     return response
 
 
+# Personal AI connectors (MCP), protected per user and per connector.
+from mcp_server import mcp_router  # noqa: E402
+api.include_router(mcp_router)
 app.include_router(api)
 
 app.add_middleware(
@@ -2080,6 +2085,9 @@ async def startup():
         await db.categories.create_index([("company_id", 1)])
         await db.password_reset_tokens.create_index("expires_at")
         await db.contacts.create_index([("company_id", 1), ("status", 1)])
+        await db.mcp_tokens.create_index("token_hash", unique=True)
+        await db.mcp_tokens.create_index("user_id")
+        await db.mcp_activity.create_index([("user_id", 1), ("at", -1)])
     except Exception as exc:
         logger.error(f"index init failed (continuing): {exc}")
     try:

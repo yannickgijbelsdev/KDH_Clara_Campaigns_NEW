@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AiConnectors from "@/components/AiConnectors";
 import AppLayout from "@/components/AppLayout";
 import { avatarUrl } from "@/components/AppLayout";
 import { useAuth } from "@/context/AuthContext";
@@ -281,7 +282,7 @@ function MfaCard() {
 export default function Settings() {
   const { user } = useAuth();
   return (
-    <AppLayout title="Account & Security" subtitle="Manage your profile, password and two-factor authentication">
+    <AppLayout title="Account & Security" subtitle="Your profile, password, two-factor authentication and AI connector">
       <div className="grid gap-5 xl:grid-cols-2 items-start [&>*]:min-w-0">
         <Card title="Account details">
           <div className="space-y-3 text-sm">
@@ -298,6 +299,7 @@ export default function Settings() {
         <AvatarCard />
         <PasswordCard />
         <MfaCard />
+        <div className="xl:col-span-2" id="ai-connector"><AiConnectors /></div>
       </div>
     </AppLayout>
   );

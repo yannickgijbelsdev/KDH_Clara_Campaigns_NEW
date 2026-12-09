@@ -649,3 +649,7 @@ h1, h2, h3, h4, .font-display {
 .clara-rise { animation: clara-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 /* Inputs that sit inside their own frame (search popup) get no focus ring of their own */
 input.clara-bare-input, input.clara-bare-input:focus { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+
+/* Pulse around the AI connector bubble while it works (Clara) */
+@keyframes clara-ping { 0% { transform: scale(1); opacity: 0.55; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+.clara-ping { animation: clara-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
