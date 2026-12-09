@@ -122,13 +122,30 @@ function inner(b, font) {
     }
     case "html":
       return { pad: [8, 8], html: p.html || "" };
+    case "columns": {
+      const widths = COLUMN_WIDTHS[p.layout] || COLUMN_WIDTHS["1-1"];
+      const gap = num(p.gap, 16, 0, 48);
+      const valign = ["top", "middle", "bottom"].includes(p.valign) ? p.valign : "top";
+      const stack = p.stack !== false ? ' class="cc-col"' : "";
+      const cells = widths.map((w, i) => {
+        const kids = ((p.cells || [])[i] || []).map((c) => renderBlock(c, { font, nested: true })).join("");
+        const left = i > 0 ? Math.round(gap / 2) : 0;
+        const right = i < widths.length - 1 ? Math.round(gap / 2) : 0;
+        return `<td${stack} width="${Math.round(w)}%" valign="${valign}" style="width:${w}%;vertical-align:${valign};padding:0 ${right}px 0 ${left}px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${kids || "<tr><td>&nbsp;</td></tr>"}</table></td>`;
+      }).join("");
+      return { pad: [8, 8], html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cells}</tr></table>` };
+    }
     default:
       return null;
   }
 }
 
+const COLUMN_WIDTHS = {
+  "1-1": [50, 50], "1-2": [33.33, 66.67], "2-1": [66.67, 33.33], "1-1-1": [33.33, 33.33, 33.34], "1-1-1-1": [25, 25, 25, 25],
+};
+
 export function renderBlock(b, opts = {}) {
-  const font = FONTS[opts.font]?.css || FONTS.system.css;
+  const font = FONTS[opts.font]?.css || (Object.values(FONTS).some((f) => f.css === opts.font) ? opts.font : FONTS.system.css);
   const r = inner(b, font);
   if (!r) return "";
   const p = b.props || {};
@@ -138,7 +155,8 @@ export function renderBlock(b, opts = {}) {
   const bottom = p.padBottom != null && p.padBottom !== "" ? num(p.padBottom, r.pad[1], 0, 120) : r.pad[1];
   const al = r.align ? `text-align:${r.align};` : "";
   const hide = p.hideMobile ? ' class="cc-hide-mobile"' : "";
-  return `<tr${hide}><td style="padding:${top}px 24px ${bottom}px;${al}${bg}">${r.html}</td></tr>`;
+  const side = opts.nested ? 0 : 24;
+  return `<tr${hide}><td style="padding:${top}px ${side}px ${bottom}px;${al}${bg}">${r.html}</td></tr>`;
 }
 
 export function generateHtml(blocks, opts = {}) {
@@ -204,6 +222,7 @@ export const BLOCK_DEFAULTS = {
   quote: { text: "The best newsletter we read all month.", author: "A happy reader", accent: "#7380b6", color: "#0F172A" },
   video: { url: "", label: "Watch the video", accent: "#7380b6", radius: 10, thumbnail: "" },
   imagetext: { src: "", alt: "", title: "A title for this story", text: "A few lines about it. Keep it short — the button takes readers to the rest.", buttonText: "Read more", link: "https://", bg: "#7380b6", imageRight: false, radius: 8 },
+  columns: { layout: "1-1", gap: 16, valign: "top", stack: true, cells: [[], []] },
   html: { html: "<p style=\"margin:0;font-family:Arial,sans-serif;\">Your own HTML</p>" },
   social: {
     align: "center",

@@ -23,6 +23,7 @@ const INFO = {
   divider: ["Divider", "A thin line to separate parts of the email."],
   spacer: ["Space", "Breathing room between blocks. You set the height."],
   html: ["HTML", "Paste your own email code for something special."],
+  columns: ["Columns", "A grid of 2 to 4 columns. Drag any block into a column. On phones they stack."],
 };
 
 // Grey placeholder line, like text in a wireframe.
@@ -168,6 +169,22 @@ function Scene({ type, still }) {
             transition={a ? loop(3, { times: [0, 0.35, 0.8, 1] }) : undefined}>space</motion.div>
           <Line w="70%" animate={false} />
         </div>
+      );
+    case "columns":
+      return (
+        <motion.div className="grid gap-2" animate={a ? { gridTemplateColumns: ["1fr 1fr 0fr", "1fr 1fr 0fr", "1fr 1fr 1fr", "1fr 1fr 1fr", "1fr 1fr 0fr"] } : {}}
+          style={{ gridTemplateColumns: "1fr 1fr 0fr" }} transition={a ? loop(6, { times: [0, 0.4, 0.5, 0.9, 1], ease: "easeInOut" }) : undefined}>
+          {[0, 1, 2].map((i) => (
+            <motion.div key={i} className="rounded-md border border-dashed p-1.5 space-y-1 min-h-[70px] min-w-0 overflow-hidden" style={{ borderColor: "#7380b680" }}
+              animate={a && i === 2 ? { opacity: [0, 0, 1, 1, 0] } : {}} transition={a && i === 2 ? loop(6, { times: [0, 0.45, 0.55, 0.9, 1] }) : undefined}>
+              <motion.div className="h-8 rounded" style={{ background: "linear-gradient(135deg,#c9cfe8,#7380b6)" }}
+                initial={{ y: a && i === 0 ? -30 : 0, opacity: a && i === 0 ? 0 : 1 }}
+                animate={a && i === 0 ? { y: [-30, 0, 0, 0, -30], opacity: [0, 1, 1, 1, 0] } : {}} transition={a && i === 0 ? loop(6, { times: [0, 0.12, 0.5, 0.9, 1] }) : undefined} />
+              <div className="h-1.5 w-4/5 rounded-full bg-slate-200" />
+              <div className="h-1.5 w-3/5 rounded-full bg-slate-200" />
+            </motion.div>
+          ))}
+        </motion.div>
       );
     case "html":
       return (

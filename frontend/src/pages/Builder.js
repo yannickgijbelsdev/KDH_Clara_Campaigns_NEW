@@ -9,6 +9,7 @@ import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
 import { toast } from "sonner";
 import { safeHtml } from "@/lib/safeHtml";
+import * as T from "@/lib/blockTree";
 import { useConfirm } from "@/components/ConfirmDialog";
 import BlockPreview from "@/components/BlockPreview";
 import { Trash2, ArrowUp, ArrowDown, Loader2, X, Copy, GripVertical, Undo2, Redo2, Plus, ChevronDown } from "lucide-react";
@@ -37,6 +38,7 @@ const PALETTE = [
     { type: "social", label: "Social links", hint: "Your social profiles" },
   ] },
   { group: "Layout", items: [
+    { type: "columns", label: "Columns", hint: "A grid of 2–4 columns" },
     { type: "logo", label: "Logo", hint: "Your brand on top" },
     { type: "divider", label: "Divider", hint: "A thin line" },
     { type: "spacer", label: "Space", hint: "Room between blocks" },
@@ -57,6 +59,7 @@ function blockSummary(b) {
     case "image": return p.alt || p.caption || (p.src ? "Image" : "No image yet");
     case "video": return p.url || "No link yet";
     case "spacer": return `${p.height || 24}px`;
+    case "columns": return `${(T.COLUMN_LAYOUTS[p.layout] || [0, 0]).length} columns · ${(p.cells || []).reduce((n, c) => n + (c || []).length, 0)} blocks`;
     case "social": return (p.items || []).filter((i) => i.enabled).map((i) => i.key).join(", ") || "No networks";
     default: return "";
   }
@@ -210,45 +213,45 @@ export default function Builder() {
   const footerLogo = companyLogoUrl(branding) || (branding?.has_logo && branding?.id ? `${API}/company/${branding.id}/logo` : null);
   const footerPreview = useMemo(() => footerHtml(branding, { logoUrl: footerLogo }), [branding, footerLogo]);
 
-  // ── Block actions ──────────────────────────────────────────────────────
-  const insertAt = (type, index) => {
+  // ── Block actions (blocks can sit at the top or inside a column) ─────
+  const top = (index) => ({ parent: null, cell: 0, index });
+  const insertAt = (type, index, pos) => {
+    const target = pos || top(index ?? blocks.length);
+    if (target.parent != null && type === "columns") { toast.error("Columns can't go inside columns"); return; }
     const b = makeBlock(type);
-    setBlocks((arr) => { const n = [...arr]; n.splice(index ?? n.length, 0, b); return n; });
+    setBlocks((arr) => T.insertAt(arr, target, b));
     setSelected(b.id);
   };
-  const moveTo = (bid, index) => {
-    setBlocks((arr) => {
-      const from = arr.findIndex((b) => b.id === bid);
-      if (from < 0) return arr;
-      const to = index > from ? index - 1 : index;
-      if (to === from) return arr;
-      const n = [...arr];
-      const [b] = n.splice(from, 1);
-      n.splice(to, 0, b);
-      return n;
-    });
+  const moveBlock = (bid, pos) => {
+    const b = T.findBlock(blocks, bid);
+    if (b?.type === "columns" && pos.parent != null) { toast.error("Columns can't go inside columns"); return; }
+    setBlocks((arr) => T.moveTo(arr, bid, pos));
   };
+  const siblings = (pos) => (pos.parent == null ? blocks : (T.findBlock(blocks, pos.parent)?.props?.cells?.[pos.cell] || []));
   const move = (bid, dir) => {
-    const i = blocks.findIndex((b) => b.id === bid);
-    const ni = i + dir;
-    if (i < 0 || ni < 0 || ni >= blocks.length) return;
-    moveTo(bid, dir > 0 ? ni + 1 : ni);
+    const pos = T.locate(blocks, bid);
+    if (!pos) return;
+    const ni = pos.index + dir;
+    if (ni < 0 || ni >= siblings(pos).length) return;
+    moveBlock(bid, { ...pos, index: dir > 0 ? ni + 1 : ni });
   };
   const duplicate = (bid) => {
-    const i = blocks.findIndex((b) => b.id === bid);
-    if (i < 0) return;
-    const copy = { ...JSON.parse(JSON.stringify(blocks[i])), id: uid() };
-    setBlocks((arr) => { const n = [...arr]; n.splice(i + 1, 0, copy); return n; });
+    const pos = T.locate(blocks, bid);
+    const b = T.findBlock(blocks, bid);
+    if (!pos || !b) return;
+    const copy = T.cloneBlock(b, uid);
+    setBlocks((arr) => T.insertAt(arr, { ...pos, index: pos.index + 1 }, copy));
     setSelected(copy.id);
   };
   const removeBlock = (bid) => {
-    setBlocks((arr) => arr.filter((b) => b.id !== bid));
+    setBlocks((arr) => T.removeById(arr, bid)[0]);
     if (selected === bid) setSelected(null);
     toast("Block removed", { action: { label: "Undo", onClick: undo } });
   };
   const updateProps = (bid, patch) => {
-    setBlocks((arr) => arr.map((b) => (b.id === bid ? { ...b, props: { ...b.props, ...patch } } : b)), { coalesce: true });
+    setBlocks((arr) => T.updateById(arr, bid, (b) => ({ ...b, props: { ...b.props, ...patch } })), { coalesce: true });
   };
+  const changeLayout = (bid, layout) => setBlocks((arr) => T.updateById(arr, bid, (b) => T.setLayout(b, layout)));
 
   const startWith = (layout) => {
     const sets = {
@@ -269,26 +272,39 @@ export default function Builder() {
     setDrag({ kind: "new", type });
   };
   const onDragStartMove = (e, bid) => {
+    e.stopPropagation();
     e.dataTransfer.setData(DT_MOVE, bid);
     e.dataTransfer.effectAllowed = "move";
-    setDrag({ kind: "move", id: bid });
+    setDrag({ kind: "move", id: bid, type: T.findBlock(blocks, bid)?.type });
   };
   const endDrag = () => { setDrag(null); setDropAt(null); };
-  const overBlock = (e, index) => {
+  const sameTarget = (x, y) => !!x && !!y && x.parent === y.parent && (x.parent == null || x.cell === y.cell) && x.index === y.index;
+  // Hovering a block: drop before or after it, in the list it belongs to.
+  const overBlock = (e, pos) => {
     if (!drag) return;
     e.preventDefault();
     e.stopPropagation();
+    if (pos.parent != null && drag.type === "columns") { e.dataTransfer.dropEffect = "none"; setDropAt(null); return; }
     const r = e.currentTarget.getBoundingClientRect();
-    setDropAt(e.clientY < r.top + r.height / 2 ? index : index + 1);
+    const next = { ...pos, index: e.clientY < r.top + r.height / 2 ? pos.index : pos.index + 1 };
+    if (!sameTarget(next, dropAt)) setDropAt(next);
   };
-  const doDrop = (e, fallbackIndex) => {
+  const overCell = (e, parent, cell, count) => {
+    if (!drag) return;
     e.preventDefault();
     e.stopPropagation();
-    const index = dropAt ?? fallbackIndex ?? blocks.length;
+    if (drag.type === "columns") { e.dataTransfer.dropEffect = "none"; setDropAt(null); return; }
+    const next = { parent, cell, index: count };
+    if (!sameTarget(next, dropAt)) setDropAt(next);
+  };
+  const doDrop = (e, fallback) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const pos = dropAt || fallback || top(blocks.length);
     const type = e.dataTransfer.getData(DT_NEW);
     const bid = e.dataTransfer.getData(DT_MOVE);
-    if (type) insertAt(type, index);
-    else if (bid) moveTo(bid, index);
+    if (type) insertAt(type, null, pos);
+    else if (bid) moveBlock(bid, pos);
     endDrag();
   };
 
@@ -356,7 +372,7 @@ export default function Builder() {
     return !errs.subject && !errs.blocks;
   };
 
-  const sel = blocks.find((b) => b.id === selected);
+  const sel = T.findBlock(blocks, selected);
   const subjectLen = meta.subject.length;
 
   const seg = (on) => `h-8 px-3.5 text-xs font-medium rounded-full transition-colors ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`;
@@ -446,7 +462,7 @@ export default function Builder() {
           <aside className="col-span-12 lg:col-span-3 xl:col-span-3 lg:sticky lg:top-2">
             <div className="bg-white rounded-[22px] clara-soft p-3 lg:max-h-[calc(100vh-190px)] flex flex-col">
               <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1 mb-3" role="tablist">
-                {[["blocks", "Add"], ["layers", `Layers${blocks.length ? ` · ${blocks.length}` : ""}`], ["style", "Style"]].map(([k, l]) => (
+                {[["blocks", "Add"], ["layers", `Layers${blocks.length ? ` · ${T.countBlocks(blocks)}` : ""}`], ["style", "Style"]].map(([k, l]) => (
                   <button key={k} type="button" role="tab" aria-selected={leftTab === k} onClick={() => setLeftTab(k)} data-testid={`left-tab-${k}`}
                     className={`flex-1 ${seg(leftTab === k)}`}>{l}</button>
                 ))}
@@ -464,7 +480,14 @@ export default function Builder() {
                               onDragStart={(e) => { hoverOut(); onDragStartNew(e, it.type); }} onDragEnd={endDrag}
                               onMouseEnter={(e) => hoverIn(e, it.type)} onMouseLeave={hoverOut}
                               onFocus={(e) => hoverIn(e, it.type)} onBlur={hoverOut}
-                              onClick={() => insertAt(it.type, selected ? blocks.findIndex((b) => b.id === selected) + 1 : blocks.length)}
+                              onClick={() => {
+                                const pos = selected && T.locate(blocks, selected);
+                                if (!pos) return insertAt(it.type, blocks.length);
+                                if (pos.parent != null && it.type === "columns") return insertAt(it.type, T.locate(blocks, pos.parent).index + 1);
+                                const sb = T.findBlock(blocks, selected);
+                                if (sb?.type === "columns" && it.type !== "columns") return insertAt(it.type, null, { parent: sb.id, cell: 0, index: (sb.props.cells?.[0] || []).length });
+                                return insertAt(it.type, null, { ...pos, index: pos.index + 1 });
+                              }}
                               className="text-left rounded-2xl border border-slate-200 px-3 py-2.5 hover:border-[#7380b6] hover:bg-[#7380b6]/5 cursor-grab active:cursor-grabbing transition-colors">
                               <span className="block text-[13px] font-medium text-slate-900">{it.label}</span>
                               <span className="block text-[10.5px] leading-snug text-slate-500 mt-0.5">{it.hint}</span>
@@ -477,7 +500,7 @@ export default function Builder() {
                 )}
                 {leftTab === "layers" && (
                   <LayersList blocks={blocks} selected={selected} onSelect={setSelected} drag={drag}
-                    onDragStart={onDragStartMove} onDragEnd={endDrag} onDropAt={(e, i) => { const bid = e.dataTransfer.getData(DT_MOVE); const t = e.dataTransfer.getData(DT_NEW); e.preventDefault(); if (bid) moveTo(bid, i); else if (t) insertAt(t, i); endDrag(); }} />
+                    onDragStart={onDragStartMove} onDragEnd={endDrag} onDropAt={(e, i) => { const bid = e.dataTransfer.getData(DT_MOVE); const t = e.dataTransfer.getData(DT_NEW); e.preventDefault(); if (bid) moveBlock(bid, top(i)); else if (t) insertAt(t, i); endDrag(); }} />
                 )}
                 {leftTab === "style" && <StyleEditor style={style} onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))} />}
               </div>
@@ -488,8 +511,8 @@ export default function Builder() {
           <section className="col-span-12 lg:col-span-6 xl:col-span-6 min-w-0">
             <div className="rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5" style={{ background: style.bg }}
               onClick={() => setSelected(null)}
-              onDragOver={(e) => { if (drag) { e.preventDefault(); if (!blocks.length) setDropAt(0); } }}
-              onDrop={(e) => doDrop(e, blocks.length)} data-testid="builder-canvas">
+              onDragOver={(e) => { if (drag) { e.preventDefault(); if (!blocks.length && !dropAt) setDropAt(top(0)); } }}
+              onDrop={(e) => doDrop(e, top(blocks.length))} data-testid="builder-canvas">
               {!loaded ? (
                 <div className="mx-auto max-w-[600px] space-y-3">{[0, 1, 2].map((i) => <div key={i} className="clara-skel h-24 rounded-xl" />)}</div>
               ) : !blocks.length ? (
@@ -500,29 +523,36 @@ export default function Builder() {
                   data-testid="canvas-email">
                   {blocks.map((b, idx) => (
                     <div key={b.id}>
-                      <DropLine show={drag && dropAt === idx} />
+                      <DropLine show={drag && sameTarget(dropAt, top(idx))} />
                       <motion.div layout="position" transition={{ type: "spring", stiffness: 500, damping: 40 }}
                         data-testid={`canvas-block-${b.type}`} data-block-id={b.id}
-                        draggable onDragStart={(e) => { e.stopPropagation(); onDragStartMove(e, b.id); }} onDragEnd={endDrag}
-                        onDragOver={(e) => overBlock(e, idx)} onDrop={(e) => doDrop(e)}
+                        draggable onDragStart={(e) => onDragStartMove(e, b.id)} onDragEnd={endDrag}
+                        onDragOver={(e) => overBlock(e, top(idx))} onDrop={(e) => doDrop(e)}
                         onClick={(e) => { e.stopPropagation(); setSelected(b.id); }}
                         onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}
-                        className={`relative group cursor-pointer outline-offset-[-2px] ${selected === b.id ? "outline outline-2 outline-[#7380b6]" : "hover:outline hover:outline-1 hover:outline-[#7380b6]/50"} ${drag?.id === b.id ? "opacity-40" : ""}`}>
-                        <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
+                        className={`relative group/blk cursor-pointer outline-offset-[-2px] ${selected === b.id ? "outline outline-2 outline-[#7380b6]" : "hover:outline hover:outline-1 hover:outline-[#7380b6]/50"} ${drag?.id === b.id ? "opacity-40" : ""}`}>
+                        {b.type === "columns" ? (
+                          <ColumnsCanvas block={b} font={style.font} phone={device === "mobile"} selected={selected} drag={drag} dropAt={dropAt}
+                            sameTarget={sameTarget} onSelect={setSelected} onOverBlock={overBlock} onOverCell={overCell} onDrop={doDrop}
+                            onDragStart={onDragStartMove} onDragEnd={endDrag} onAdd={(t, pos) => insertAt(t, null, pos)}
+                            onMove={move} onCopy={duplicate} onDelete={removeBlock} />
+                        ) : (
+                          <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
+                        )}
                         {b.type === "logo" && b.props.link && selected === b.id && (
                           <div data-testid="logo-redirect-note"
                             className="absolute bottom-1 left-1 max-w-[70%] bg-[#18181b]/85 text-white text-[10px] font-medium px-2 py-1 rounded-full truncate">
                             Links to {b.props.link}
                           </div>
                         )}
-                        <span className={`absolute -top-2.5 left-2 px-2 h-5 rounded-full bg-[#7380b6] text-white text-[10px] font-medium items-center ${selected === b.id ? "inline-flex" : "hidden group-hover:inline-flex"}`}>{LABEL[b.type] || b.type}</span>
+                        <span className={`absolute -top-2.5 left-2 z-10 px-2 h-5 rounded-full bg-[#7380b6] text-white text-[10px] font-medium items-center ${selected === b.id ? "inline-flex" : "hidden group-hover/blk:inline-flex"}`}>{LABEL[b.type] || b.type}</span>
                         <BlockToolbar visible={selected === b.id} first={idx === 0} last={idx === blocks.length - 1}
                           onUp={() => move(b.id, -1)} onDown={() => move(b.id, 1)} onCopy={() => duplicate(b.id)} onDelete={() => removeBlock(b.id)} blockId={b.id} />
                         <InsertButton onPick={(t) => insertAt(t, idx + 1)} />
                       </motion.div>
                     </div>
                   ))}
-                  <DropLine show={drag && dropAt === blocks.length} />
+                  <DropLine show={drag && sameTarget(dropAt, top(blocks.length))} />
                 </div>
               )}
               {loaded && blocks.length > 0 && (
@@ -555,7 +585,7 @@ export default function Builder() {
                     <button type="button" onClick={() => duplicate(sel.id)} className={iconBtn} title="Duplicate" aria-label="Duplicate"><Copy className="w-4 h-4" /></button>
                     <button type="button" onClick={() => removeBlock(sel.id)} className={`${iconBtn} hover:text-red-600`} title="Delete" aria-label="Delete"><Trash2 className="w-4 h-4" /></button>
                   </div>
-                  <PropsEditor key={sel.id} block={sel} update={(k, v) => updateProps(sel.id, { [k]: v })} />
+                  <PropsEditor key={sel.id} block={sel} update={(k, v) => updateProps(sel.id, { [k]: v })} onLayout={(l) => changeLayout(sel.id, l)} />
                   {sel.type !== "spacer" && <SpacingEditor block={sel} update={(patch) => updateProps(sel.id, patch)} />}
                 </>
               )}
@@ -587,10 +617,11 @@ function DropLine({ show }) {
   );
 }
 
-function BlockToolbar({ visible, first, last, onUp, onDown, onCopy, onDelete, blockId }) {
+function BlockToolbar({ visible, first, last, onUp, onDown, onCopy, onDelete, blockId, nested }) {
   const b = "w-7 h-7 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30";
+  const hover = nested ? "hidden group-hover/kid:flex" : "hidden group-hover/blk:flex";
   return (
-    <div className={`absolute top-1.5 right-1.5 items-center gap-0.5 bg-white rounded-full shadow-[0_4px_14px_rgba(15,23,42,0.14)] border border-slate-200 p-0.5 z-10 ${visible ? "flex" : "hidden group-hover:flex"}`}
+    <div className={`absolute top-1.5 right-1.5 items-center gap-0.5 bg-white rounded-full shadow-[0_4px_14px_rgba(15,23,42,0.14)] border border-slate-200 p-0.5 z-20 ${visible ? "flex" : hover}`}
       onClick={(e) => e.stopPropagation()}>
       <span className="w-7 h-7 flex items-center justify-center text-slate-400 cursor-grab" title="Drag to move"><GripVertical className="w-3.5 h-3.5" /></span>
       <button type="button" className={b} disabled={first} onClick={onUp} title="Move up" aria-label="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
@@ -604,7 +635,7 @@ function BlockToolbar({ visible, first, last, onUp, onDown, onCopy, onDelete, bl
 function InsertButton({ onPick }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 hidden group-hover:block" onClick={(e) => e.stopPropagation()}
+    <div className="absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 hidden group-hover/blk:block" onClick={(e) => e.stopPropagation()}
       onMouseLeave={() => setOpen(false)}>
       <button type="button" onClick={() => setOpen((o) => !o)} title="Add a block here" aria-label="Add a block here"
         className="w-6 h-6 rounded-full bg-[#7380b6] text-white flex items-center justify-center shadow hover:scale-110 transition-transform">
@@ -615,6 +646,79 @@ function InsertButton({ onPick }) {
           <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
             className="absolute left-1/2 -translate-x-1/2 top-7 w-56 bg-white rounded-2xl shadow-[0_18px_50px_rgba(15,23,42,0.18)] border border-slate-200 p-1.5 grid grid-cols-2 gap-0.5">
             {PALETTE.flatMap((g) => g.items).map((it) => (
+              <button key={it.type} type="button" onClick={() => { onPick(it.type); setOpen(false); }}
+                className="text-left text-xs px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100">{it.label}</button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const VALIGN = { top: "start", middle: "center", bottom: "end" };
+
+/** The grid in the editor: each column is a drop zone with its own blocks. */
+function ColumnsCanvas({ block, font, phone, selected, drag, dropAt, sameTarget, onSelect, onOverBlock, onOverCell, onDrop, onDragStart, onDragEnd, onAdd, onMove, onCopy, onDelete }) {
+  const p = block.props || {};
+  const widths = T.COLUMN_LAYOUTS[p.layout] || T.COLUMN_LAYOUTS["1-1"];
+  const cells = widths.map((_, i) => (p.cells || [])[i] || []);
+  const stacked = phone && p.stack !== false;
+  const gap = Number.isFinite(Number(p.gap)) ? Number(p.gap) : 16;
+  const showGrid = selected === block.id || !!drag || cells.some((c) => !c.length) || cells.some((c) => c.some((k) => k.id === selected));
+  return (
+    <div style={{ padding: `${p.padTop ?? 8}px 24px ${p.padBottom ?? 8}px`, background: p.blockBg || undefined }} data-testid="columns-canvas">
+      <div className="grid" style={{ gridTemplateColumns: stacked ? "minmax(0,1fr)" : widths.map((w) => `minmax(0,${w}fr)`).join(" "), gap: stacked ? 14 : gap, alignItems: VALIGN[p.valign] || "start" }}>
+        {cells.map((cell, ci) => (
+          <div key={ci} data-testid={`column-${ci}`}
+            onDragOver={(e) => onOverCell(e, block.id, ci, cell.length)} onDrop={(e) => onDrop(e, { parent: block.id, cell: ci, index: cell.length })}
+            className={`group/cell relative min-w-0 min-h-[72px] rounded-lg transition-colors ${showGrid ? "outline outline-1 outline-dashed outline-[#7380b6]/45" : ""} ${drag && dropAt?.parent === block.id && dropAt?.cell === ci ? "bg-[#7380b6]/[0.06]" : ""}`}>
+            {cell.map((c, i) => {
+              const pos = { parent: block.id, cell: ci, index: i };
+              return (
+                <div key={c.id}>
+                  <DropLine show={drag && sameTarget(dropAt, pos)} />
+                  <div data-testid={`canvas-block-${c.type}`} data-block-id={c.id} data-nested="1"
+                    draggable onDragStart={(e) => onDragStart(e, c.id)} onDragEnd={onDragEnd}
+                    onDragOver={(e) => onOverBlock(e, pos)} onDrop={(e) => onDrop(e)}
+                    onClick={(e) => { e.stopPropagation(); onSelect(c.id); }}
+                    className={`relative group/kid cursor-pointer outline-offset-[-2px] rounded ${selected === c.id ? "outline outline-2 outline-[#7380b6]" : "hover:outline hover:outline-1 hover:outline-[#7380b6]/60"} ${drag?.id === c.id ? "opacity-40" : ""}`}>
+                    <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(c, { font, nested: true })}</table>`) }} />
+                    <BlockToolbar nested visible={selected === c.id} first={i === 0} last={i === cell.length - 1}
+                      onUp={() => onMove(c.id, -1)} onDown={() => onMove(c.id, 1)} onCopy={() => onCopy(c.id)} onDelete={() => onDelete(c.id)} blockId={c.id} />
+                  </div>
+                </div>
+              );
+            })}
+            <DropLine show={drag && sameTarget(dropAt, { parent: block.id, cell: ci, index: cell.length })} />
+            {!cell.length ? (
+              <div className="h-full min-h-[72px] flex flex-col items-center justify-center gap-1.5 text-center px-2 py-3">
+                <span className="text-[11px] text-slate-400">{drag ? "Drop here" : `Column ${ci + 1}`}</span>
+                {!drag && <AddMenu label="Add block" onPick={(t) => onAdd(t, { parent: block.id, cell: ci, index: 0 })} testid={`column-add-${ci}`} />}
+              </div>
+            ) : !drag && (
+              <div className="hidden group-hover/cell:flex justify-center py-1">
+                <AddMenu label="Add" onPick={(t) => onAdd(t, { parent: block.id, cell: ci, index: cell.length })} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AddMenu({ label, onPick, testid }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative" onClick={(e) => e.stopPropagation()} onMouseLeave={() => setOpen(false)}>
+      <button type="button" onClick={() => setOpen((o) => !o)} data-testid={testid}
+        className="h-7 px-3 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-[var(--clara-link)] hover:border-[#7380b6] shadow-sm">+ {label}</button>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+            className="absolute left-1/2 -translate-x-1/2 top-8 z-30 w-52 bg-white rounded-2xl shadow-[0_18px_50px_rgba(15,23,42,0.18)] border border-slate-200 p-1.5 grid grid-cols-2 gap-0.5">
+            {PALETTE.flatMap((g) => g.items).filter((it) => it.type !== "columns").map((it) => (
               <button key={it.type} type="button" onClick={() => { onPick(it.type); setOpen(false); }}
                 className="text-left text-xs px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100">{it.label}</button>
             ))}
@@ -672,6 +776,21 @@ function LayersList({ blocks, selected, onSelect, drag, onDragStart, onDragEnd, 
             </span>
             {b.props?.hideMobile && <span className="text-[10px] text-slate-400 shrink-0">desktop only</span>}
           </button>
+          {b.type === "columns" && (b.props.cells || []).map((cell, ci) => (
+            <div key={ci} className="ml-6 border-l border-slate-200 pl-2 mt-0.5">
+              <div className="text-[10px] font-semibold text-slate-400 px-2 pt-1">COLUMN {ci + 1}</div>
+              {!(cell || []).length && <div className="text-[11px] text-slate-400 px-2 pb-1">Empty</div>}
+              {(cell || []).map((c) => (
+                <button key={c.id} type="button" onClick={() => onSelect(c.id)} data-testid={`layer-${c.id}`}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left ${selected === c.id ? "bg-[#7380b6]/10" : "hover:bg-slate-50"}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12px] font-medium text-slate-900">{LABEL[c.type] || c.type}</span>
+                    <span className="block text-[10.5px] text-slate-500 truncate">{blockSummary(c) || "—"}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
           {over === blocks.length && i === blocks.length - 1 && drag && <div className="h-[3px] rounded-full bg-[#7380b6] mt-1" />}
         </div>
       ))}
@@ -881,9 +1000,34 @@ function Area({ value, onChange, rows = 3, placeholder, testid, mono }) {
     className={`w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 mb-3 outline-none resize-y focus:ring-2 focus:ring-[#7380b6]/40 ${mono ? "font-mono text-xs" : ""}`} />;
 }
 
-function PropsEditor({ block, update }) {
+const LAYOUT_OPTIONS = [["1-1", [1, 1]], ["1-2", [1, 2]], ["2-1", [2, 1]], ["1-1-1", [1, 1, 1]], ["1-1-1-1", [1, 1, 1, 1]]];
+
+function LayoutPicker({ value, onChange }) {
+  return (
+    <div className="grid grid-cols-5 gap-1.5 mb-3" data-testid="columns-layout">
+      {LAYOUT_OPTIONS.map(([k, parts]) => (
+        <button key={k} type="button" onClick={() => onChange(k)} title={`${parts.length} columns`} data-testid={`columns-layout-${k}`}
+          className={`h-10 rounded-lg border p-1.5 flex gap-1 ${value === k ? "border-[#7380b6] bg-[#7380b6]/10" : "border-slate-200 hover:bg-slate-50"}`}>
+          {parts.map((f, i) => <span key={i} className={`rounded-sm ${value === k ? "bg-[#7380b6]" : "bg-slate-300"}`} style={{ flex: f }} />)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PropsEditor({ block, update, onLayout }) {
   const p = block.props;
   switch (block.type) {
+    case "columns":
+      return (<>
+        <Section title="Grid">
+          <L>Layout</L><LayoutPicker value={p.layout || "1-1"} onChange={onLayout} />
+          <p className="text-[11px] text-slate-500 -mt-1 mb-3">Drag blocks into a column, or use + Add in an empty one. Fewer columns? Their blocks move to the last column.</p>
+          <RangeField label="Space between columns" value={p.gap ?? 16} onChange={(v) => update("gap", v)} min={0} max={48} />
+          <L>Line up</L><Choice value={p.valign || "top"} onChange={(v) => update("valign", v)} options={[["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]]} />
+          <Toggle label="Stack under each other on phones" checked={p.stack !== false} onChange={(v) => update("stack", v)} />
+        </Section>
+      </>);
     case "title":
       return (<>
         <Section title="Content">
