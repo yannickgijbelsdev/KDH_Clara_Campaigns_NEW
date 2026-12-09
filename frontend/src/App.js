@@ -20,6 +20,7 @@ import Analytics from "@/pages/Analytics";
 import AnalyticsDashboard from "@/pages/AnalyticsDashboard";
 import Admin from "@/pages/Admin";
 import ResetPassword from "@/pages/ResetPassword";
+import QrCodes, { QrCodeDetail } from "@/pages/QrCodes";
 
 function Protected({ children }) {
   const { user, ready } = useAuth();
@@ -54,6 +55,8 @@ function App() {
             <Route path="/campaigns/new" element={<Protected><Builder /></Protected>} />
             <Route path="/campaigns/:id" element={<Protected><Builder /></Protected>} />
             <Route path="/campaigns/:id/analytics" element={<Protected><Analytics /></Protected>} />
+            <Route path="/qr" element={<Protected><QrCodes /></Protected>} />
+            <Route path="/qr/:id" element={<Protected><QrCodeDetail /></Protected>} />
             <Route path="/contacts" element={<Protected><Contacts /></Protected>} />
             <Route path="/branding" element={<Protected><Branding /></Protected>} />
             <Route path="/developers" element={<Protected><ApiAccess /></Protected>} />

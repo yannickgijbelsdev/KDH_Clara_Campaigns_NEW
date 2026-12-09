@@ -2007,6 +2007,9 @@ async def browser_protection(request: Request, call_next):
 # Personal AI connectors (MCP), protected per user and per connector.
 from mcp_server import mcp_router  # noqa: E402
 api.include_router(mcp_router)
+# QR codes from Clara's content library, followed through their API link.
+from qr_tracking import qr_router  # noqa: E402
+api.include_router(qr_router)
 app.include_router(api)
 
 app.add_middleware(
@@ -2088,6 +2091,7 @@ async def startup():
         await db.mcp_tokens.create_index("token_hash", unique=True)
         await db.mcp_tokens.create_index("user_id")
         await db.mcp_activity.create_index([("user_id", 1), ("at", -1)])
+        await db.qr_links.create_index([("company_id", 1), ("host", 1), ("code", 1)], unique=True)
     except Exception as exc:
         logger.error(f"index init failed (continuing): {exc}")
     try:

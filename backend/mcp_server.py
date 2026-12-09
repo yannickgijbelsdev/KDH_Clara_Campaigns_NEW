@@ -350,7 +350,7 @@ async def tool_create_draft(user, args):
                          preheader=str(args.get("preheader") or "")[:500], blocks=blocks, html=generate_html(blocks))
     c = await _call(S.create_campaign, data, s=s)
     return {"id": c["id"], "name": c["name"], "status": c["status"],
-            "edit_url": f"{_base()}/campaigns/{c['id']}/edit",
+            "edit_url": f"{_base()}/campaigns/{c['id']}",
             "note": "Saved as a draft. The user can finish and send it in Clara Campaigns."}
 
 
@@ -441,6 +441,21 @@ async def tool_delete_campaign(user, args):
     return {"ok": True, "deleted": c.get("name")}
 
 
+async def tool_list_qr_codes(user, args):
+    s = await _scope_for(user, args.get("workspace"))
+    rows = await db.qr_links.find({"company_id": s["company_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [{k: r.get(k) for k in ("id", "name", "code", "target_url", "content_title", "scans", "unique_scans", "last_scan_at")} for r in rows]
+
+
+async def tool_get_qr_stats(user, args):
+    import qr_tracking as Q
+    s = await _scope_for(user, args.get("workspace"))
+    days = max(1, min(int(args.get("days") or 30), 365))
+    out = await _call(Q.qr_link_stats, str(args.get("id") or ""), days=days, refresh=False, s=s)
+    out.pop("recent_scans", None)
+    return out
+
+
 TOOLS = {
     "list_workspaces": {"fn": tool_list_workspaces, "scope": "read", "readOnly": True,
                         "description": "List the workspaces (companies) this connector can use, with campaign and subscriber counts.",
@@ -460,6 +475,14 @@ TOOLS = {
     "get_audience": {"fn": tool_get_audience, "scope": "read", "readOnly": True,
                      "description": "How many subscribed contacts a workspace has, and its categories (tags) with their sizes.",
                      "inputSchema": {"type": "object", "properties": {"workspace": WS}, "required": ["workspace"]}},
+    "list_qr_codes": {"fn": tool_list_qr_codes, "scope": "read", "readOnly": True,
+                      "description": "List the QR codes from Clara that this workspace follows, with their scan counts.",
+                      "inputSchema": {"type": "object", "properties": {"workspace": WS}, "required": ["workspace"]}},
+    "get_qr_stats": {"fn": tool_get_qr_stats, "scope": "read", "readOnly": True,
+                     "description": "Scans of one QR code per day, device, operating system, browser, country and city.",
+                     "inputSchema": {"type": "object", "properties": {
+                         "workspace": WS, "id": {"type": "string", "description": "QR id from list_qr_codes"},
+                         "days": {"type": "integer", "minimum": 1, "maximum": 365}}, "required": ["workspace", "id"]}},
     "search_contacts": {"fn": tool_search_contacts, "scope": "contacts", "readOnly": True,
                         "description": "Find contacts by name, email or company. Returns personal data; only use it when the user asks.",
                         "inputSchema": {"type": "object", "properties": {
@@ -664,6 +687,8 @@ def _summary(tool: str, args: dict, ws_name: str = "") -> str:
         "get_campaign": f"Read a newsletter{where}",
         "get_campaign_stats": f"Looked at the results of a newsletter{where}",
         "get_audience": f"Looked at the audience{where}",
+        "list_qr_codes": f"Listed QR codes{where}",
+        "get_qr_stats": f"Looked at QR code scans{where}",
         "search_contacts": f"Searched contacts{where}" + (f" for “{str(a['query'])[:60]}”" if a.get("query") else ""),
         "create_draft": f"Saved a draft{where}: “{str(a.get('subject') or a.get('name') or '')[:80]}”",
         "update_campaign": f"Changed a newsletter{where}",

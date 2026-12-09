@@ -19,6 +19,7 @@ import { SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
 import { ChartBar } from "@phosphor-icons/react/dist/csr/ChartBar";
 import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
+import { QrCode } from "@phosphor-icons/react/dist/csr/QrCode";
 import { Palette } from "@phosphor-icons/react/dist/csr/Palette";
 import { BracketsCurly } from "@phosphor-icons/react/dist/csr/BracketsCurly";
 import { EnvelopeSimple } from "@phosphor-icons/react/dist/csr/EnvelopeSimple";
@@ -48,6 +49,7 @@ const NAV_GROUPS = [
     { to: "/campaigns", label: "Campaigns", icon: PaperPlaneTilt },
     { to: "/analytics", label: "Analytics", icon: ChartBar },
     { to: "/contacts", label: "Contacts", icon: UsersThree },
+    { to: "/qr", label: "QR codes", icon: QrCode },
   ],
   [
     { to: "/branding", label: "Branding", icon: Palette },
