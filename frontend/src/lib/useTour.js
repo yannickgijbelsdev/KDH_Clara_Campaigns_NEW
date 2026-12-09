@@ -19,13 +19,6 @@ export function startTour(pathname) {
     prevBtnText: "Back",
     doneBtnText: "Got it",
     steps: usable,
-    onPopoverRender: (popover) => {
-      const bear = document.createElement("img");
-      bear.src = "/koodh-avatar.png";
-      bear.alt = "";
-      bear.className = "clara-tour-bear";
-      popover.wrapper.prepend(bear);
-    },
   });
   d.drive();
   return true;

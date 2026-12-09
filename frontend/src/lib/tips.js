@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-// Newsletter best-practice tips, narrated by the koodh bear while things load.
+// Newsletter best-practice tips, shown while things load.
 export const NEWSLETTER_TIPS = [
   "Keep subject lines under 50 characters — they earn the highest open rates.",
   "Personalize with the recipient's first name to boost engagement.",

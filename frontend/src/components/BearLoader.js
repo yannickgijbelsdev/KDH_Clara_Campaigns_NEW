@@ -2,8 +2,8 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRotatingTip } from "@/lib/tips";
 
-// Full-screen Clara loading overlay: the koodh bear with a subtle float
-// animation and rotating newsletter tips underneath.
+// Full-screen Clara loading overlay: Clara's orbit loader with rotating
+// newsletter tips underneath.
 export function BearLoader({ open = true, label = "Loading…" }) {
   const tip = useRotatingTip(open);
 
@@ -22,16 +22,9 @@ export function BearLoader({ open = true, label = "Loading…" }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 260, damping: 24 }}
-            className="bg-white rounded-3xl shadow-2xl w-full max-w-md px-10 py-9 text-center"
+            className="bg-white rounded-[28px] clara-soft w-full max-w-md px-10 py-9 text-center"
           >
-            <motion.img
-              src="/koodh-avatar.png"
-              alt=""
-              className="h-24 w-24 mx-auto object-contain"
-              style={{ filter: "drop-shadow(0 10px 18px rgba(115,128,182,0.35))" }}
-              animate={{ y: [0, -10, 0], rotate: [0, -3, 3, 0] }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-            />
+            <span className="clara-orbit mx-auto block" aria-hidden="true"><span /><span /><span /></span>
             <div className="mt-3 flex items-center justify-center gap-1.5">
               {[0, 1, 2].map((i) => (
                 <motion.span
@@ -43,7 +36,7 @@ export function BearLoader({ open = true, label = "Loading…" }) {
                 />
               ))}
             </div>
-            <p className="mt-4 font-display text-lg font-bold text-slate-900">{label}</p>
+            <p className="mt-4 text-lg font-semibold text-slate-900">{label}</p>
             <div className="mt-4 rounded-2xl bg-[var(--clara-well)] px-5 py-4 min-h-[72px] flex items-center justify-center">
               <AnimatePresence mode="wait">
                 <motion.p

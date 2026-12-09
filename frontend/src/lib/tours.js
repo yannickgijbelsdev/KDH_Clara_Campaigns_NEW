@@ -1,4 +1,4 @@
-// Per-page guided tours, narrated by the koodh bear.
+// Per-page guided tours, shown as Clara-style popovers.
 // Each entry maps a route to an ordered list of driver.js steps.
 // Selectors that start with ^= match the first element of a repeated list.
 

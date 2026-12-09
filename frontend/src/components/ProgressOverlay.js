@@ -32,16 +32,9 @@ export function ProgressOverlay({ open, title, subtitle, steps, onComplete, step
           <motion.div initial={{ opacity: 0, scale: 0.94, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
             data-testid="progress-overlay"
-            className="bg-white rounded-3xl shadow-2xl w-full max-w-lg px-10 py-9">
-            <motion.img
-              src="/koodh-avatar.png"
-              alt=""
-              className="h-20 w-20 mx-auto object-contain mb-2"
-              style={{ filter: "drop-shadow(0 10px 18px rgba(115,128,182,0.35))" }}
-              animate={{ y: [0, -9, 0], rotate: [0, -3, 3, 0] }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <h2 className="font-display text-3xl font-bold text-slate-900 text-center">{title}</h2>
+            className="bg-white rounded-[28px] clara-soft w-full max-w-lg px-10 py-9">
+            <span className="clara-orbit mx-auto block mb-4" aria-hidden="true"><span /><span /><span /></span>
+            <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-slate-900 text-center">{title}</h2>
             <p className="text-slate-500 text-center mt-1 mb-7">{subtitle}</p>
             <div className="space-y-5">
               {steps.map((label, idx) => {
