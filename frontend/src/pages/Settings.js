@@ -49,11 +49,11 @@ function AvatarCard() {
       <div className="flex items-center gap-5">
         <div className="relative">
           {av && !broken
-            ? <img src={av} alt="" onError={() => setBroken(true)} className="h-20 w-20 rounded-2xl object-cover clara-soft" />
-            : <div className="h-20 w-20 rounded-2xl bg-rose-50 overflow-hidden clara-soft flex items-end justify-center">
-                <img src="/koodh-avatar.png" alt="koodh" className="h-full w-full object-cover object-top scale-110" draggable="false" />
+            ? <img src={av} alt="" onError={() => setBroken(true)} className="h-20 w-20 rounded-full object-cover clara-soft" />
+            : <div data-testid="avatar-initials" className="h-20 w-20 rounded-full bg-slate-900 text-white clara-dock-avatar border-0 flex items-center justify-center text-[26px] font-semibold">
+                {(user?.name || "?").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
               </div>}
-          {busy && <div className="absolute inset-0 rounded-2xl bg-white/70 flex items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-rose-600" /></div>}
+          {busy && <div className="absolute inset-0 rounded-full bg-white/70 flex items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-rose-600" /></div>}
         </div>
         <div>
           <button data-testid="upload-avatar-btn" onClick={() => fileRef.current?.click()} disabled={busy}

@@ -78,7 +78,7 @@ export const TOURS = {
 
   "/settings": [
     { popover: { title: "Account & security", description: "Everything about your personal account lives here." } },
-    { element: el("upload-avatar-btn"), popover: { title: "Profile photo", description: "Upload a photo — without one you get me, the koodh bear. 🐻", side: "right", align: "start" } },
+    { element: el("upload-avatar-btn"), popover: { title: "Profile photo", description: "Upload a photo. Without one, your initials are shown.", side: "right", align: "start" } },
     { element: el("current-password"), popover: { title: "Change password", description: "Enter your current password, then a new one twice, to update it.", side: "right", align: "start" } },
     { element: el("save-password-btn"), popover: { title: "Update password", description: "Saves your new password.", side: "top", align: "start" } },
     { element: el("regen-backup-codes-btn"), popover: { title: "Backup codes", description: "Generate one-time codes to log in if you lose your authenticator app.", side: "left", align: "start" } },
