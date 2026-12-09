@@ -146,6 +146,38 @@ const COLUMN_WIDTHS = {
   "1-1": [50, 50], "1-2": [33.33, 66.67], "2-1": [66.67, 33.33], "1-1-1": [33.33, 33.33, 33.34], "1-1-1-1": [25, 25, 25, 25], "1-2-1": [25, 50, 25],
 };
 
+/** Roughly how a dark-mode mail app shows a colour: same hue, lightness flipped. */
+export function darkVariant(hex) {
+  const h = String(hex || "").trim();
+  if (!/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(h)) return "#111318";
+  const full = h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let hh = 0, ss = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    ss = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    hh = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hh /= 6;
+  }
+  const L = 1 - l;
+  const q = L < 0.5 ? L * (1 + ss) : L + ss - L * ss;
+  const p = 2 * L - q;
+  const ch = (t) => {
+    t = (t + 1) % 1;
+    const v = t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+    return Math.round(v * 255).toString(16).padStart(2, "0");
+  };
+  return `#${ch(hh + 1 / 3)}${ch(hh)}${ch(hh - 1 / 3)}`;
+}
+
+/** The same idea for a whole HTML email (used by the preview): flip it, keep photos as they are. */
+export function darkPreviewHtml(html) {
+  const css = "<style>html{filter:invert(1) hue-rotate(180deg);background:#fff}img{filter:invert(1) hue-rotate(180deg)}</style>";
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : css + html;
+}
+
 export function renderBlock(b, opts = {}) {
   const font = FONTS[opts.font]?.css || (Object.values(FONTS).some((f) => f.css === opts.font) ? opts.font : FONTS.system.css);
   const r = inner(b, font);

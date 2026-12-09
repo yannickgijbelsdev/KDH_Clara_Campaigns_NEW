@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import AppLayout from "@/components/AppLayout";
 import api, { formatApiErrorDetail, API } from "@/lib/api";
-import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS, FONTS, STYLE_DEFAULTS, videoThumb } from "@/lib/emailHtml";
+import { generateHtml, BLOCK_DEFAULTS, renderBlock, footerHtml, SOCIAL_PLATFORMS, FONTS, STYLE_DEFAULTS, videoThumb, darkVariant, darkPreviewHtml } from "@/lib/emailHtml";
 import { companyLogoUrl } from "@/pages/Branding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
 import { Editor as TinyEditor } from "@tinymce/tinymce-react";
@@ -85,6 +85,10 @@ export default function Builder() {
   const [selected, setSelected] = useState(null);
   const [mode, setMode] = useState("visual");
   const [device, setDevice] = useState("desktop");
+  // How the email is shown while you edit: light, or as a dark-mode mail app shows it. Your choice, apart from the app's theme.
+  const [canvasTheme, setCanvasThemeState] = useState(() => { try { return localStorage.getItem("cc_canvas_theme") || "light"; } catch { return "light"; } });
+  const setCanvasTheme = (v) => { setCanvasThemeState(v); try { localStorage.setItem("cc_canvas_theme", v); } catch { /* storage unavailable */ } };
+  const darkCanvas = canvasTheme === "dark";
   const [leftTab, setLeftTab] = useState("blocks");
   const [rawHtml, setRawHtml] = useState("");
   const [showPreview, setShowPreview] = useState(false);
@@ -521,7 +525,18 @@ export default function Builder() {
 
           {/* ── Canvas ── */}
           <section className="col-span-12 lg:col-span-6 xl:col-span-6 min-w-0">
-            <div className="light-scope rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5" style={{ background: style.bg }}
+            <div className="flex items-center gap-2 mb-2 px-1">
+              <span className="text-[11px] font-semibold text-slate-500">CANVAS</span>
+              <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-0.5" role="radiogroup" aria-label="Canvas colours">
+                {[["light", "Light"], ["dark", "Dark"]].map(([k, l]) => (
+                  <button key={k} type="button" role="radio" aria-checked={canvasTheme === k} onClick={() => setCanvasTheme(k)} data-testid={`canvas-theme-${k}`}
+                    className={`h-7 px-3 text-xs font-medium rounded-full transition-colors ${canvasTheme === k ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}>{l}</button>
+                ))}
+              </div>
+              <span className="text-[11px] text-slate-400 truncate">{darkCanvas ? "About how dark-mode mail apps show your email" : "As most mail apps show your email"}</span>
+            </div>
+            <div className={`${darkCanvas ? "cc-dark theme-dark" : "light-scope"} rounded-[22px] p-5 min-h-[640px] transition-colors ring-1 ring-black/5`}
+              style={{ background: darkCanvas ? darkVariant(style.bg) : style.bg }}
               onClick={() => setSelected(null)}
               onDragOver={(e) => { if (drag) { e.preventDefault(); if (!blocks.length && !dropAt) setDropAt(top(0)); } }}
               onDrop={(e) => doDrop(e, top(blocks.length))} data-testid="builder-canvas">
@@ -531,7 +546,7 @@ export default function Builder() {
                 <EmptyCanvas dragging={!!drag} onStart={startWith} error={errors.blocks} />
               ) : (
                 <div className={`light-scope mx-auto overflow-hidden shadow-sm transition-all duration-300 ${device === "mobile" ? "cc-phone" : ""}`}
-                  style={{ maxWidth: device === "mobile" ? 390 : 600, background: style.card, borderRadius: Number(style.radius) || 0 }}
+                  style={{ maxWidth: device === "mobile" ? 390 : 600, background: darkCanvas ? darkVariant(style.card) : style.card, borderRadius: Number(style.radius) || 0 }}
                   data-testid="canvas-email">
                   {blocks.map((b, idx) => (
                     <div key={b.id}>
@@ -549,7 +564,7 @@ export default function Builder() {
                             onDragStart={onDragStartMove} onDragEnd={endDrag} onAdd={(t, pos) => insertAt(t, null, pos)}
                             onMove={move} onCopy={duplicate} onDelete={removeBlock} onGrid={(fn, opts) => changeGrid(b.id, fn, opts)} />
                         ) : (
-                          <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
+                          <div className="cc-mail pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
                         )}
                         {b.type === "logo" && b.props.link && selected === b.id && (
                           <div data-testid="logo-redirect-note"
@@ -570,7 +585,7 @@ export default function Builder() {
               {loaded && blocks.length > 0 && (
                 <div className="mx-auto mt-4" style={{ maxWidth: device === "mobile" ? 390 : 600 }} data-testid="footer-preview"
                   onClickCapture={(e) => { const a = e.target.closest && e.target.closest("a"); if (a) e.preventDefault(); }}>
-                  <div className="light-scope opacity-90" dangerouslySetInnerHTML={{ __html: safeHtml(footerPreview) }} />
+                  <div className="cc-mail light-scope opacity-90" dangerouslySetInnerHTML={{ __html: safeHtml(footerPreview) }} />
                   <div className="text-center text-[10px] text-slate-500 mt-1.5">Footer — added to every email you send</div>
                 </div>
               )}
@@ -607,7 +622,7 @@ export default function Builder() {
       )}
 
       <BlockPreview type={!drag && hover?.type} anchor={!drag && hover?.rect} />
-      {showPreview && <PreviewModal html={html} footer={footerPreview} onClose={() => setShowPreview(false)} />}
+      {showPreview && <PreviewModal html={html} footer={footerPreview} dark={darkCanvas} onClose={() => setShowPreview(false)} />}
       {showSend && campaignId && <SendModal campaignId={campaignId} html={html} onClose={() => setShowSend(false)} onSent={() => navigate(`/campaigns/${campaignId}/analytics`)} />}
       <ProgressOverlay
         open={createProgress}
@@ -720,7 +735,7 @@ function ColumnsCanvas({ block, font, phone, selected, drag, dropAt, sameTarget,
                     onDragOver={(e) => onOverBlock(e, pos)} onDrop={(e) => onDrop(e)}
                     onClick={(e) => { e.stopPropagation(); onSelect(c.id); }}
                     className={`relative group/kid cursor-pointer outline-offset-[-2px] rounded ${selected === c.id ? "outline outline-2 outline-[#7380b6]" : "hover:outline hover:outline-1 hover:outline-[#7380b6]/60"} ${drag?.id === c.id ? "opacity-40" : ""}`}>
-                    <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(c, { font, nested: true })}</table>`) }} />
+                    <div className="cc-mail pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(c, { font, nested: true })}</table>`) }} />
                     <BlockToolbar nested visible={selected === c.id} first={i === 0} last={i === cell.length - 1}
                       onUp={() => onMove(c.id, -1)} onDown={() => onMove(c.id, 1)} onCopy={() => onCopy(c.id)} onDelete={() => onDelete(c.id)} blockId={c.id} />
                   </div>
@@ -1340,11 +1355,13 @@ function PropsEditor({ block, update, onGrid }) {
   }
 }
 
-function PreviewModal({ html, footer, onClose }) {
+function PreviewModal({ html, footer, dark: darkStart, onClose }) {
   const [device, setDevice] = useState("desktop");
-  const doc = footer
+  const [dark, setDark] = useState(!!darkStart);
+  const full = footer
     ? (html.includes("</body>") ? html.replace("</body>", footer + "</body>") : html + footer)
     : html;
+  const doc = dark ? darkPreviewHtml(full) : full;
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -1359,6 +1376,10 @@ function PreviewModal({ html, footer, onClose }) {
           <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1">
             <button type="button" onClick={() => setDevice("desktop")} className={seg(device === "desktop")}>Desktop</button>
             <button type="button" onClick={() => setDevice("mobile")} className={seg(device === "mobile")} data-testid="preview-mobile">Phone</button>
+          </div>
+          <div className="flex items-center gap-0.5 bg-slate-100 rounded-full p-1">
+            <button type="button" onClick={() => setDark(false)} className={seg(!dark)} data-testid="preview-light">Light</button>
+            <button type="button" onClick={() => setDark(true)} className={seg(dark)} data-testid="preview-dark">Dark</button>
           </div>
           <button data-testid="close-preview" onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100" aria-label="Close"><X className="h-5 w-5" /></button>
         </div>
