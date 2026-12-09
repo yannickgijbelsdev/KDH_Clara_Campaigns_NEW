@@ -123,7 +123,9 @@ function inner(b, font) {
     case "html":
       return { pad: [8, 8], html: p.html || "" };
     case "columns": {
-      const widths = COLUMN_WIDTHS[p.layout] || COLUMN_WIDTHS["1-1"];
+      const units = Array.isArray(p.units) && p.units.length >= 1 && p.units.length <= 6
+        && p.units.every((n) => Number.isInteger(n) && n >= 1) && p.units.reduce((a, b) => a + b, 0) === 12 ? p.units : null;
+      const widths = units ? units.map((u) => Math.round((u / 12) * 10000) / 100) : (COLUMN_WIDTHS[p.layout] || COLUMN_WIDTHS["1-1"]);
       const gap = num(p.gap, 16, 0, 48);
       const valign = ["top", "middle", "bottom"].includes(p.valign) ? p.valign : "top";
       const stack = p.stack !== false ? ' class="cc-col"' : "";
@@ -141,7 +143,7 @@ function inner(b, font) {
 }
 
 const COLUMN_WIDTHS = {
-  "1-1": [50, 50], "1-2": [33.33, 66.67], "2-1": [66.67, 33.33], "1-1-1": [33.33, 33.33, 33.34], "1-1-1-1": [25, 25, 25, 25],
+  "1-1": [50, 50], "1-2": [33.33, 66.67], "2-1": [66.67, 33.33], "1-1-1": [33.33, 33.33, 33.34], "1-1-1-1": [25, 25, 25, 25], "1-2-1": [25, 50, 25],
 };
 
 export function renderBlock(b, opts = {}) {
@@ -222,7 +224,7 @@ export const BLOCK_DEFAULTS = {
   quote: { text: "The best newsletter we read all month.", author: "A happy reader", accent: "#7380b6", color: "#0F172A" },
   video: { url: "", label: "Watch the video", accent: "#7380b6", radius: 10, thumbnail: "" },
   imagetext: { src: "", alt: "", title: "A title for this story", text: "A few lines about it. Keep it short — the button takes readers to the rest.", buttonText: "Read more", link: "https://", bg: "#7380b6", imageRight: false, radius: 8 },
-  columns: { layout: "1-1", gap: 16, valign: "top", stack: true, cells: [[], []] },
+  columns: { layout: "1-1", units: [6, 6], gap: 16, valign: "top", stack: true, cells: [[], []] },
   html: { html: "<p style=\"margin:0;font-family:Arial,sans-serif;\">Your own HTML</p>" },
   social: {
     align: "center",

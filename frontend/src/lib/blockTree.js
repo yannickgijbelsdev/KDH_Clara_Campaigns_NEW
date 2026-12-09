@@ -2,13 +2,50 @@
 // props.cells is an array of block lists (one level deep, no columns in columns).
 // A position is { parent: null | columnsId, cell: number, index: number }.
 
-export const COLUMN_LAYOUTS = {
-  "1-1": [50, 50],
-  "1-2": [33.33, 66.67],
-  "2-1": [66.67, 33.33],
-  "1-1-1": [33.33, 33.33, 33.34],
-  "1-1-1-1": [25, 25, 25, 25],
+// Columns sit on a 12-part grid (like Bootstrap): units always add up to 12.
+export const GRID = 12;
+export const MIN_UNITS = 2;
+export const MAX_COLUMNS = 6;
+export const COLUMN_PRESETS = {
+  "1-1": [6, 6],
+  "1-2": [4, 8],
+  "2-1": [8, 4],
+  "1-1-1": [4, 4, 4],
+  "1-1-1-1": [3, 3, 3, 3],
+  "1-2-1": [3, 6, 3],
 };
+
+export function validUnits(u) {
+  return Array.isArray(u) && u.length >= 1 && u.length <= MAX_COLUMNS
+    && u.every((n) => Number.isInteger(n) && n >= 1) && u.reduce((a, b) => a + b, 0) === GRID;
+}
+
+/** The units of a columns block (custom grid first, then the old presets). */
+export function columnUnits(block) {
+  const p = block?.props || {};
+  if (validUnits(p.units)) return p.units;
+  return COLUMN_PRESETS[p.layout] || COLUMN_PRESETS["1-1"];
+}
+
+/** n columns, as even as the 12-grid allows (the remainder goes to the first ones). */
+export function evenUnits(n) {
+  const count = Math.max(1, Math.min(MAX_COLUMNS, n));
+  const base = Math.floor(GRID / count);
+  return Array.from({ length: count }, (_, i) => base + (i < GRID - base * count ? 1 : 0));
+}
+
+/** Move the divider after column i to `boundary` (in units from the left), keeping both sides at least MIN_UNITS. */
+export function moveDivider(units, i, boundary) {
+  if (i < 0 || i >= units.length - 1) return units;
+  const before = units.slice(0, i).reduce((a, b) => a + b, 0);
+  const pair = units[i] + units[i + 1];
+  const left = Math.max(MIN_UNITS, Math.min(pair - MIN_UNITS, Math.round(boundary) - before));
+  if (left === units[i]) return units;
+  const next = [...units];
+  next[i] = left;
+  next[i + 1] = pair - left;
+  return next;
+}
 
 const cellsOf = (b) => (Array.isArray(b?.props?.cells) ? b.props.cells : []);
 
@@ -106,17 +143,23 @@ export function cloneBlock(b, uid) {
   return copy;
 }
 
-/** Change the number of columns without losing content: extra cells move into the last one. */
-export function setLayout(block, layout) {
-  const widths = COLUMN_LAYOUTS[layout] || COLUMN_LAYOUTS["1-1"];
+/** Give the grid new units without losing content: blocks of removed columns move into the last one. */
+export function setUnits(block, units) {
+  if (!validUnits(units)) return block;
   const cells = cellsOf(block).map((c) => [...(c || [])]);
-  while (cells.length < widths.length) cells.push([]);
-  while (cells.length > widths.length) {
+  while (cells.length < units.length) cells.push([]);
+  while (cells.length > units.length) {
     const extra = cells.pop();
     cells[cells.length - 1].push(...extra);
   }
-  return { ...block, props: { ...block.props, layout, cells } };
+  const preset = Object.keys(COLUMN_PRESETS).find((k) => COLUMN_PRESETS[k].join() === units.join());
+  return { ...block, props: { ...block.props, units, layout: preset || "custom", cells } };
 }
+
+export const setLayout = (block, layout) => setUnits(block, COLUMN_PRESETS[layout] || COLUMN_PRESETS["1-1"]);
+
+/** Change only how many columns there are: even widths, content kept. */
+export const setColumnCount = (block, n) => setUnits(block, evenUnits(n));
 
 export function countBlocks(blocks) {
   return (blocks || []).reduce((n, b) => n + 1 + (b.type === "columns" ? cellsOf(b).reduce((m, c) => m + (c || []).length, 0) : 0), 0);

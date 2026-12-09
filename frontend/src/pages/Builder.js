@@ -38,7 +38,7 @@ const PALETTE = [
     { type: "social", label: "Social links", hint: "Your social profiles" },
   ] },
   { group: "Layout", items: [
-    { type: "columns", label: "Columns", hint: "A grid of 2–4 columns" },
+    { type: "columns", label: "Columns", hint: "Your own grid of 1–6 columns" },
     { type: "logo", label: "Logo", hint: "Your brand on top" },
     { type: "divider", label: "Divider", hint: "A thin line" },
     { type: "spacer", label: "Space", hint: "Room between blocks" },
@@ -59,7 +59,7 @@ function blockSummary(b) {
     case "image": return p.alt || p.caption || (p.src ? "Image" : "No image yet");
     case "video": return p.url || "No link yet";
     case "spacer": return `${p.height || 24}px`;
-    case "columns": return `${(T.COLUMN_LAYOUTS[p.layout] || [0, 0]).length} columns · ${(p.cells || []).reduce((n, c) => n + (c || []).length, 0)} blocks`;
+    case "columns": return `${T.columnUnits(b).join(" + ")} of 12 · ${(p.cells || []).reduce((n, c) => n + (c || []).length, 0)} blocks`;
     case "social": return (p.items || []).filter((i) => i.enabled).map((i) => i.key).join(", ") || "No networks";
     default: return "";
   }
@@ -251,7 +251,7 @@ export default function Builder() {
   const updateProps = (bid, patch) => {
     setBlocks((arr) => T.updateById(arr, bid, (b) => ({ ...b, props: { ...b.props, ...patch } })), { coalesce: true });
   };
-  const changeLayout = (bid, layout) => setBlocks((arr) => T.updateById(arr, bid, (b) => T.setLayout(b, layout)));
+  const changeGrid = (bid, fn, opts) => setBlocks((arr) => T.updateById(arr, bid, fn), opts);
 
   const startWith = (layout) => {
     const sets = {
@@ -535,7 +535,7 @@ export default function Builder() {
                           <ColumnsCanvas block={b} font={style.font} phone={device === "mobile"} selected={selected} drag={drag} dropAt={dropAt}
                             sameTarget={sameTarget} onSelect={setSelected} onOverBlock={overBlock} onOverCell={overCell} onDrop={doDrop}
                             onDragStart={onDragStartMove} onDragEnd={endDrag} onAdd={(t, pos) => insertAt(t, null, pos)}
-                            onMove={move} onCopy={duplicate} onDelete={removeBlock} />
+                            onMove={move} onCopy={duplicate} onDelete={removeBlock} onGrid={(fn, opts) => changeGrid(b.id, fn, opts)} />
                         ) : (
                           <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: safeHtml(`<table style="width:100%;border-collapse:collapse">${renderBlock(b, { font: style.font })}</table>`) }} />
                         )}
@@ -585,7 +585,7 @@ export default function Builder() {
                     <button type="button" onClick={() => duplicate(sel.id)} className={iconBtn} title="Duplicate" aria-label="Duplicate"><Copy className="w-4 h-4" /></button>
                     <button type="button" onClick={() => removeBlock(sel.id)} className={`${iconBtn} hover:text-red-600`} title="Delete" aria-label="Delete"><Trash2 className="w-4 h-4" /></button>
                   </div>
-                  <PropsEditor key={sel.id} block={sel} update={(k, v) => updateProps(sel.id, { [k]: v })} onLayout={(l) => changeLayout(sel.id, l)} />
+                  <PropsEditor key={sel.id} block={sel} update={(k, v) => updateProps(sel.id, { [k]: v })} onGrid={(fn, opts) => changeGrid(sel.id, fn, opts)} />
                   {sel.type !== "spacer" && <SpacingEditor block={sel} update={(patch) => updateProps(sel.id, patch)} />}
                 </>
               )}
@@ -659,19 +659,44 @@ function InsertButton({ onPick }) {
 const VALIGN = { top: "start", middle: "center", bottom: "end" };
 
 /** The grid in the editor: each column is a drop zone with its own blocks. */
-function ColumnsCanvas({ block, font, phone, selected, drag, dropAt, sameTarget, onSelect, onOverBlock, onOverCell, onDrop, onDragStart, onDragEnd, onAdd, onMove, onCopy, onDelete }) {
+function ColumnsCanvas({ block, font, phone, selected, drag, dropAt, sameTarget, onSelect, onOverBlock, onOverCell, onDrop, onDragStart, onDragEnd, onAdd, onMove, onCopy, onDelete, onGrid }) {
   const p = block.props || {};
-  const widths = T.COLUMN_LAYOUTS[p.layout] || T.COLUMN_LAYOUTS["1-1"];
+  const widths = T.columnUnits(block);
+  const gridRef = useRef(null);
+  const [resizing, setResizing] = useState(null); // index of the divider being dragged
+  // Drag a divider: snap to the 12-part grid.
+  const startResize = (e, i) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = gridRef.current;
+    if (!el) return;
+    setResizing(i);
+    onSelect(block.id);
+    const onMoveP = (ev) => {
+      const r = el.getBoundingClientRect();
+      const boundary = ((ev.clientX - r.left) / r.width) * T.GRID;
+      onGrid((b) => T.setUnits(b, T.moveDivider(T.columnUnits(b), i, boundary)), { coalesce: true });
+    };
+    const onUp = () => { setResizing(null); window.removeEventListener("pointermove", onMoveP); window.removeEventListener("pointerup", onUp); };
+    window.addEventListener("pointermove", onMoveP);
+    window.addEventListener("pointerup", onUp);
+  };
   const cells = widths.map((_, i) => (p.cells || [])[i] || []);
   const stacked = phone && p.stack !== false;
   const gap = Number.isFinite(Number(p.gap)) ? Number(p.gap) : 16;
   const showGrid = selected === block.id || !!drag || cells.some((c) => !c.length) || cells.some((c) => c.some((k) => k.id === selected));
   return (
     <div style={{ padding: `${p.padTop ?? 8}px 24px ${p.padBottom ?? 8}px`, background: p.blockBg || undefined }} data-testid="columns-canvas">
-      <div className="grid" style={{ gridTemplateColumns: stacked ? "minmax(0,1fr)" : widths.map((w) => `minmax(0,${w}fr)`).join(" "), gap: stacked ? 14 : gap, alignItems: VALIGN[p.valign] || "start" }}>
+      <div ref={gridRef} className={`grid relative ${resizing != null ? "select-none" : ""}`} style={{ gridTemplateColumns: stacked ? "minmax(0,1fr)" : widths.map((w) => `minmax(0,${w}fr)`).join(" "), gap: stacked ? 14 : gap, alignItems: VALIGN[p.valign] || "start" }}>
+        {resizing != null && (
+          <div className="absolute inset-0 pointer-events-none grid z-10" style={{ gridTemplateColumns: "repeat(12, minmax(0,1fr))" }}>
+            {Array.from({ length: 12 }, (_, k) => <div key={k} className="border-l border-[#7380b6]/20 first:border-l-0 bg-[#7380b6]/[0.03]" />)}
+          </div>
+        )}
         {cells.map((cell, ci) => (
           <div key={ci} data-testid={`column-${ci}`}
             onDragOver={(e) => onOverCell(e, block.id, ci, cell.length)} onDrop={(e) => onDrop(e, { parent: block.id, cell: ci, index: cell.length })}
+            style={{ alignSelf: VALIGN[p.valign] === "start" ? undefined : VALIGN[p.valign] }}
             className={`group/cell relative min-w-0 min-h-[72px] rounded-lg transition-colors ${showGrid ? "outline outline-1 outline-dashed outline-[#7380b6]/45" : ""} ${drag && dropAt?.parent === block.id && dropAt?.cell === ci ? "bg-[#7380b6]/[0.06]" : ""}`}>
             {cell.map((c, i) => {
               const pos = { parent: block.id, cell: ci, index: i };
@@ -691,6 +716,27 @@ function ColumnsCanvas({ block, font, phone, selected, drag, dropAt, sameTarget,
               );
             })}
             <DropLine show={drag && sameTarget(dropAt, { parent: block.id, cell: ci, index: cell.length })} />
+            {(showGrid || resizing != null) && !stacked && (
+              <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 h-4 rounded-full bg-white border border-[#7380b6]/40 text-[9px] font-semibold text-[var(--clara-link)] flex items-center z-10 pointer-events-none tabular-nums">
+                {widths[ci]}/12
+              </span>
+            )}
+            {!stacked && ci < cells.length - 1 && !drag && (
+              <div role="separator" aria-orientation="vertical" aria-label={`Resize column ${ci + 1}`} aria-valuenow={widths[ci]} aria-valuemin={T.MIN_UNITS} aria-valuemax={12}
+                tabIndex={0} data-testid={`column-divider-${ci}`}
+                onPointerDown={(e) => startResize(e, ci)} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onClick={(e) => e.stopPropagation()} draggable={false} onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  e.preventDefault(); e.stopPropagation();
+                  const before = widths.slice(0, ci + 1).reduce((a, b) => a + b, 0);
+                  onGrid((b) => T.setUnits(b, T.moveDivider(T.columnUnits(b), ci, before + (e.key === "ArrowLeft" ? -1 : 1))));
+                }}
+                className={`absolute top-0 bottom-0 z-20 w-3 cursor-col-resize group/div flex justify-center ${showGrid || resizing === ci ? "" : "opacity-0 group-hover/blk:opacity-100"}`}
+                style={{ right: -(gap / 2) - 6 }}>
+                <span className={`w-[3px] h-full rounded-full transition-colors ${resizing === ci ? "bg-[#7380b6]" : "bg-[#7380b6]/30 group-hover/div:bg-[#7380b6]"}`} />
+                <span className="absolute top-1/2 -translate-y-1/2 w-3 h-7 rounded-full bg-white border border-[#7380b6] shadow-sm" />
+              </div>
+            )}
             {!cell.length ? (
               <div className="h-full min-h-[72px] flex flex-col items-center justify-center gap-1.5 text-center px-2 py-3">
                 <span className="text-[11px] text-slate-400">{drag ? "Drop here" : `Column ${ci + 1}`}</span>
@@ -1000,29 +1046,122 @@ function Area({ value, onChange, rows = 3, placeholder, testid, mono }) {
     className={`w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 mb-3 outline-none resize-y focus:ring-2 focus:ring-[#7380b6]/40 ${mono ? "font-mono text-xs" : ""}`} />;
 }
 
-const LAYOUT_OPTIONS = [["1-1", [1, 1]], ["1-2", [1, 2]], ["2-1", [2, 1]], ["1-1-1", [1, 1, 1]], ["1-1-1-1", [1, 1, 1, 1]]];
+const PRESET_LIST = [["1-1", "Halves"], ["1-2", "⅓ + ⅔"], ["2-1", "⅔ + ⅓"], ["1-2-1", "¼ + ½ + ¼"], ["1-1-1", "Thirds"], ["1-1-1-1", "Quarters"]];
 
-function LayoutPicker({ value, onChange }) {
+/** Build your own grid: how many columns, and how wide each one is on a 12-part grid. */
+function GridBuilder({ block, onGrid }) {
+  const units = T.columnUnits(block);
+  const bar = useRef(null);
+  const [drag, setDrag] = useState(null);
+  const startDrag = (e, i) => {
+    e.preventDefault();
+    setDrag(i);
+    const move = (ev) => {
+      const r = bar.current.getBoundingClientRect();
+      onGrid((b) => T.setUnits(b, T.moveDivider(T.columnUnits(b), i, ((ev.clientX - r.left) / r.width) * T.GRID)), { coalesce: true });
+    };
+    const up = () => { setDrag(null); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const setWidth = (i, v) => {
+    // Typing a width takes it from (or gives it to) the column next to it.
+    const j = i < units.length - 1 ? i + 1 : i - 1;
+    if (j < 0) return;
+    const want = Math.max(T.MIN_UNITS, Math.min(units[i] + units[j] - T.MIN_UNITS, Math.round(Number(v) || 0)));
+    const next = [...units];
+    next[j] = units[i] + units[j] - want;
+    next[i] = want;
+    onGrid((b) => T.setUnits(b, next));
+  };
+  let at = 0;
   return (
-    <div className="grid grid-cols-5 gap-1.5 mb-3" data-testid="columns-layout">
-      {LAYOUT_OPTIONS.map(([k, parts]) => (
-        <button key={k} type="button" onClick={() => onChange(k)} title={`${parts.length} columns`} data-testid={`columns-layout-${k}`}
-          className={`h-10 rounded-lg border p-1.5 flex gap-1 ${value === k ? "border-[#7380b6] bg-[#7380b6]/10" : "border-slate-200 hover:bg-slate-50"}`}>
-          {parts.map((f, i) => <span key={i} className={`rounded-sm ${value === k ? "bg-[#7380b6]" : "bg-slate-300"}`} style={{ flex: f }} />)}
-        </button>
-      ))}
+    <div data-testid="grid-builder">
+      <div className="flex items-center justify-between mb-2">
+        <L>Columns</L>
+        <div className="flex items-center gap-1">
+          <button type="button" aria-label="Fewer columns" disabled={units.length <= 1} onClick={() => onGrid((b) => T.setColumnCount(b, units.length - 1))}
+            className="w-7 h-7 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30" data-testid="grid-fewer">−</button>
+          <span className="w-6 text-center text-sm font-semibold text-slate-900 tabular-nums" data-testid="grid-count">{units.length}</span>
+          <button type="button" aria-label="More columns" disabled={units.length >= T.MAX_COLUMNS} onClick={() => onGrid((b) => T.setColumnCount(b, units.length + 1))}
+            className="w-7 h-7 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30" data-testid="grid-more">+</button>
+        </div>
+      </div>
+
+      {/* The grid itself: 12 parts, drag the dividers */}
+      <div ref={bar} className={`relative h-14 rounded-xl bg-slate-50 border border-slate-200 mb-1.5 ${drag != null ? "select-none" : ""}`} data-testid="grid-bar">
+        <div className="absolute inset-0 grid pointer-events-none" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
+          {Array.from({ length: 12 }, (_, k) => <div key={k} className="border-l border-slate-200 first:border-l-0" />)}
+        </div>
+        {units.map((u, i) => {
+          const left = (at / 12) * 100;
+          at += u;
+          return (
+            <div key={i} className="absolute top-1.5 bottom-1.5 px-[3px]" style={{ left: `${left}%`, width: `${(u / 12) * 100}%` }}>
+              <div className="h-full rounded-lg bg-[#7380b6]/80 text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">{u}/12</div>
+            </div>
+          );
+        })}
+        {units.slice(0, -1).map((_, i) => {
+          const pos = (units.slice(0, i + 1).reduce((a, b) => a + b, 0) / 12) * 100;
+          return (
+            <div key={i} role="separator" aria-label={`Divider ${i + 1}`} data-testid={`grid-divider-${i}`} onPointerDown={(e) => startDrag(e, i)}
+              className="absolute top-0 bottom-0 w-4 -ml-2 cursor-col-resize flex items-center justify-center z-10" style={{ left: `${pos}%` }}>
+              <span className={`w-1.5 h-9 rounded-full border-2 border-white shadow ${drag === i ? "bg-[#18181b]" : "bg-[#5f6ca3]"}`} />
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-slate-500 mb-3">Drag the dividers, here or in the email. Widths snap to twelfths.</p>
+
+      {units.length > 1 && (
+        <div className="grid gap-1.5 mb-3" style={{ gridTemplateColumns: `repeat(${Math.min(units.length, 3)}, minmax(0,1fr))` }}>
+          {units.map((u, i) => (
+            <label key={i} className="block">
+              <span className="block text-[10px] text-slate-500 mb-0.5">Column {i + 1}</span>
+              <select value={u} onChange={(e) => setWidth(i, e.target.value)} data-testid={`grid-width-${i}`}
+                className="w-full h-8 text-xs border border-slate-200 rounded-lg px-1.5 bg-white outline-none tabular-nums">
+                {Array.from({ length: 11 }, (_, k) => k + 1).filter((n) => n >= T.MIN_UNITS && n <= 12 - T.MIN_UNITS * (units.length - 1)).map((n) => (
+                  <option key={n} value={n}>{n}/12 · {Math.round((n / 12) * 100)}%</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+
+      <L>Quick layouts</L>
+      <div className="grid grid-cols-3 gap-1.5 mb-1" data-testid="columns-layout">
+        {PRESET_LIST.map(([k, label]) => {
+          const on = T.COLUMN_PRESETS[k].join() === units.join();
+          return (
+            <button key={k} type="button" onClick={() => onGrid((b) => T.setLayout(b, k))} title={label} data-testid={`columns-layout-${k}`}
+              className={`rounded-lg border p-1.5 ${on ? "border-[#7380b6] bg-[#7380b6]/10" : "border-slate-200 hover:bg-slate-50"}`}>
+              <span className="flex gap-0.5 h-4">
+                {T.COLUMN_PRESETS[k].map((f, i) => <span key={i} className={`rounded-sm ${on ? "bg-[#7380b6]" : "bg-slate-300"}`} style={{ flex: f }} />)}
+              </span>
+              <span className="block text-[10px] text-slate-500 mt-1">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {units.length > 1 && (
+        <button type="button" onClick={() => onGrid((b) => T.setColumnCount(b, units.length))} className="text-xs text-[var(--clara-link)] hover:underline mt-1">Make all columns equal</button>
+      )}
     </div>
   );
 }
 
-function PropsEditor({ block, update, onLayout }) {
+function PropsEditor({ block, update, onGrid }) {
   const p = block.props;
   switch (block.type) {
     case "columns":
       return (<>
         <Section title="Grid">
-          <L>Layout</L><LayoutPicker value={p.layout || "1-1"} onChange={onLayout} />
-          <p className="text-[11px] text-slate-500 -mt-1 mb-3">Drag blocks into a column, or use + Add in an empty one. Fewer columns? Their blocks move to the last column.</p>
+          <GridBuilder block={block} onGrid={onGrid} />
+        </Section>
+        <Section title="Spacing & alignment">
+          <p className="text-[11px] text-slate-500 mb-3">Drag blocks into a column, or use + Add in an empty one. Fewer columns? Their blocks move to the last column.</p>
           <RangeField label="Space between columns" value={p.gap ?? 16} onChange={(v) => update("gap", v)} min={0} max={48} />
           <L>Line up</L><Choice value={p.valign || "top"} onChange={(v) => update("valign", v)} options={[["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]]} />
           <Toggle label="Stack under each other on phones" checked={p.stack !== false} onChange={(v) => update("stack", v)} />

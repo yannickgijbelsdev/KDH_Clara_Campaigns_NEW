@@ -23,7 +23,7 @@ const INFO = {
   divider: ["Divider", "A thin line to separate parts of the email."],
   spacer: ["Space", "Breathing room between blocks. You set the height."],
   html: ["HTML", "Paste your own email code for something special."],
-  columns: ["Columns", "A grid of 2 to 4 columns. Drag any block into a column. On phones they stack."],
+  columns: ["Columns", "Build your own grid: 1 to 6 columns, drag the dividers to set the widths. Drop any block in a column; on phones they stack."],
 };
 
 // Grey placeholder line, like text in a wireframe.
