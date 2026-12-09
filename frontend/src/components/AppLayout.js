@@ -288,7 +288,7 @@ function SetupNotice({ id, testid, title, children, onClick, onClose }) {
   return (
     <motion.div layout initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0, height: 0, marginTop: 0 }}
       transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }} data-testid={testid}
-      className="relative w-full rounded-full bg-white clara-soft shadow-[0_18px_50px_rgba(16,24,40,0.16)] pl-2 pr-2 py-2 flex items-center gap-3">
+      className="relative w-full rounded-full bg-white clara-soft shadow-[0_18px_50px_rgba(16,24,40,0.16)] pl-2 pr-2 py-2 flex items-center gap-3 hover:z-20 focus-within:z-20">
       <span className="shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 bg-amber-100 text-amber-800">
         <WarningCircle className="w-3.5 h-3.5" /> Heads up
       </span>
@@ -489,10 +489,6 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" data-testid="main-content-panel">
       <div className={`px-4 sm:px-8 pt-2 pb-32 ${wide === false ? "max-w-[1080px] mx-auto" : ""}`}>
         <MobileNav items={flat} setupOk={setupOk} />
-        {/* Notices stack under each other, centred, like Clara's announcements */}
-        <div className="mx-auto w-full max-w-xl flex flex-col gap-2.5 empty:hidden mb-7" data-testid="setup-notices">
-          <AnimatePresence initial={false}>{notices}</AnimatePresence>
-        </div>
         <main key={location.pathname} className="clara-page-in min-w-0">
           {(title || subtitle || actions) && <PageHeader title={title} subtitle={subtitle} actions={actions} />}
           {children}
@@ -500,6 +496,11 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       </div>
       </div>
 
+      {/* Notices float at the top centre and stack under each other, exactly where Clara shows its announcements */}
+      <div className="fixed z-40 top-3 left-1/2 -translate-x-1/2 w-[calc(100vw-32px)] max-w-xl flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto empty:hidden"
+        data-testid="setup-notices">
+        <AnimatePresence initial={false}>{notices}</AnimatePresence>
+      </div>
       <McpChatHead />
       <SupportCenter />
       <Dock />

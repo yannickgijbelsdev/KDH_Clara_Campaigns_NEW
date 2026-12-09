@@ -71,7 +71,24 @@ SCOPES = {
     "send": "Send test emails, send and schedule newsletters",
     "delete": "Delete newsletters",
 }
-DEFAULT_SCOPES = ["read", "drafts"]
+DEFAULT_SCOPES = ["read", "drafts"]  # only for connectors made before rights had to be chosen
+
+# What each role in a workspace allows. A connector can never do more than its
+# owner's role in that workspace, whatever rights the connector itself has.
+ROLE_SCOPES = {
+    "owner": list(SCOPES),
+    "manager": list(SCOPES),
+    "editor": ["read", "contacts", "drafts", "edit"],
+    "viewer": ["read"],
+}
+ROLE_LABELS = {"owner": "Owner", "manager": "Manager", "editor": "Editor", "viewer": "Viewer"}
+
+
+def workspace_role(user: dict, company: dict) -> str:
+    if user.get("role") == "admin" or company.get("owner_id") == user.get("id"):
+        return "owner"
+    role = (company.get("member_roles") or {}).get(user.get("id"))
+    return role if role in ROLE_SCOPES else "manager"  # members from before roles existed keep full rights
 
 
 def _hash(token: str) -> str:
@@ -129,7 +146,12 @@ async def _scope_for(user: dict, ref: str) -> dict:
         raise ToolError("Pass a workspace id or name. Call list_workspaces to see them.")
     for c in await _workspaces_for(user, user.get("_mcp_workspaces")):
         if ref == str(c["_id"]) or ref.lower() == (c.get("name") or "").strip().lower():
-            return {"user": user, "company_id": str(c["_id"]), "company": c}
+            role = workspace_role(user, c)
+            need = user.get("_mcp_need")
+            if need and need not in ROLE_SCOPES[role]:
+                raise ToolError(f"Your role in {c.get('name')} is {ROLE_LABELS[role]}, which doesn't allow this "
+                                f"({SCOPES[need].lower()}). A workspace owner or Clara Campaigns admin can change your role.")
+            return {"user": user, "company_id": str(c["_id"]), "company": c, "role": role}
     raise ToolError(f"No workspace '{ref}' that this connector may use. Call list_workspaces to see them.")
 
 
@@ -280,7 +302,9 @@ async def tool_list_workspaces(user, args):
     out = []
     for c in await _workspaces_for(user, user.get("_mcp_workspaces")):
         cid = str(c["_id"])
-        out.append({"id": cid, "name": c.get("name"),
+        role = workspace_role(user, c)
+        out.append({"id": cid, "name": c.get("name"), "your_role": ROLE_LABELS[role],
+                    "this_connector_may": [SCOPES[x] for x in (args.get("_scopes") or []) if x in ROLE_SCOPES[role]],
                     "campaigns": await db.campaigns.count_documents({"company_id": cid}),
                     "subscribed_contacts": await db.contacts.count_documents({"company_id": cid, "status": {"$nin": ["unsubscribed", "pending"]}})})
     return out
@@ -310,10 +334,10 @@ async def tool_get_campaign_stats(user, args):
     s = await _scope_for(user, args.get("workspace"))
     st = await _call(S.campaign_stats, str(args.get("id") or ""), s=s)
     out = {"campaign": st["campaign"], "totals": st["totals"], "top_links": st["top_links"][:20]}
-    if "contacts" in (args.get("_scopes") or []):
+    if "contacts" in (args.get("_scopes") or []) and "contacts" in ROLE_SCOPES[s["role"]]:
         out["recipients"] = st["recipients"][:500]
     else:
-        out["recipients"] = f'{len(st["recipients"])} recipients (names and addresses need the Contacts right on this connector)'
+        out["recipients"] = f'{len(st["recipients"])} recipients (names and addresses need the Contacts right on this connector and in this workspace)'
     return out
 
 
@@ -588,6 +612,8 @@ async def create_token(data: TokenCreate, user=Depends(A.get_current_user)):
     await SEC.enforce_limit(f"mcp-token:{user['id']}", 20, 3600, "Too many connectors made in a short time. Try again later.")
     if await db.mcp_tokens.count_documents({"user_id": user["id"]}) >= MAX_TOKENS_PER_USER:
         raise HTTPException(status_code=400, detail="You already have 10 connectors. Remove one first.")
+    if not data.scopes or not [x for x in data.scopes if x in SCOPES]:
+        raise HTTPException(status_code=400, detail="Choose what this AI app may do before you create the connector.")
     days = data.days if data.days in TOKEN_DAYS else DEFAULT_TOKEN_DAYS
     now = _now()
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -608,6 +634,8 @@ async def update_token(token_id: str, data: TokenUpdate, user=Depends(A.get_curr
         raise HTTPException(status_code=404, detail="Connector not found")
     upd = {}
     if data.scopes is not None:
+        if not [x for x in data.scopes if x in SCOPES]:
+            raise HTTPException(status_code=400, detail="Choose at least one right, or remove the connector.")
         upd["scopes"] = _clean_scopes(data.scopes)
     if data.workspaces is not None:
         upd["workspaces"] = await _clean_workspaces(user, data.workspaces)
@@ -631,7 +659,11 @@ async def delete_token(token_id: str, user=Depends(A.get_current_user)):
 @mcp_router.get("/workspaces")
 async def connector_workspaces(user=Depends(A.get_current_user)):
     """The workspaces a connector could be limited to (what you can reach yourself)."""
-    return {"workspaces": [{"id": str(c["_id"]), "name": c.get("name")} for c in await _workspaces_for(user)]}
+    out = []
+    for c in await _workspaces_for(user):
+        role = workspace_role(user, c)
+        out.append({"id": str(c["_id"]), "name": c.get("name"), "role": role, "role_label": ROLE_LABELS[role], "allows": ROLE_SCOPES[role]})
+    return {"workspaces": out}
 
 
 @mcp_router.get("/status")
@@ -775,7 +807,7 @@ async def _handle(user: dict, msg: dict, ctx: dict) -> Optional[dict]:
             return {"jsonrpc": "2.0", "id": id_, "result": {"content": [{"type": "text", "text": text}], "isError": True}}
         started, err = _now(), ""
         try:
-            data = await tool["fn"](ctx["site_user"], {**args, "_scopes": ctx["scopes"]})
+            data = await tool["fn"]({**ctx["site_user"], "_mcp_need": tool["scope"]}, {**args, "_scopes": ctx["scopes"]})
             result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=1, default=str)}], "isError": False}
         except ToolError as e:
             err = str(e)

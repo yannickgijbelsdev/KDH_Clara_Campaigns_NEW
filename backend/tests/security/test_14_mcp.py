@@ -21,7 +21,7 @@ def _ws(db, email):
 
 
 def _connector(client, **body):
-    r = client.post("/api/mcp/tokens", json={"name": "Claude", **body}, headers={"Origin": FRONT})
+    r = client.post("/api/mcp/tokens", json={"name": "Claude", "scopes": ["read", "drafts"], **body}, headers={"Origin": FRONT})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -67,9 +67,14 @@ def test_bad_expired_or_removed_tokens_are_refused(client, db, make_user, login)
     assert _rpc(client, c2["token"], "tools/list", via_path=True).status_code == 401
 
 
-def test_default_rights_hide_sending_deleting_and_contacts(client, make_user, login):
+def test_rights_must_be_chosen_and_only_those_are_given(client, make_user, login):
     _signed_in(make_user, login)
-    c = _connector(client)
+    for body in ({"name": "x"}, {"name": "x", "scopes": []}, {"name": "x", "scopes": ["root"]}):
+        r = client.post("/api/mcp/tokens", json=body, headers={"Origin": FRONT})
+        assert r.status_code == 400 and "Choose" in r.json()["detail"]
+    c = _connector(client, scopes=["read", "drafts"])
+    r = client.put(f"/api/mcp/tokens/{c['id']}", json={"scopes": []}, headers={"Origin": FRONT})
+    assert r.status_code == 400
     tools = {t["name"] for t in _rpc(client, c["token"], "tools/list").json()["result"]["tools"]}
     assert {"list_workspaces", "create_draft"} <= tools
     assert not tools & {"send_campaign", "delete_campaign", "search_contacts", "update_campaign"}
@@ -190,3 +195,52 @@ def test_tokens_are_masked_in_the_access_log():
     rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s"', ("1.2.3.4", "POST", "/api/mcp/c/cmp_SECRETVALUE123"), None)
     M._MaskTokens().filter(rec)
     assert "SECRETVALUE" not in rec.getMessage()
+
+
+def test_a_connector_never_does_more_than_your_role_in_the_workspace(client, db, make_user, login):
+    owner = _signed_in(make_user, login)
+    ws = _ws(db, owner)
+    camp = client.post("/api/campaigns", json={"name": "N", "subject": "S", "html": "<p>x</p>"},
+                       headers={"Origin": FRONT, "X-Company-Id": ws}).json()
+    client.cookies.clear()
+    member = _signed_in(make_user, login)
+    member_id = str(asyncio.run(db.users.find_one({"email": member}))["_id"])
+    asyncio.run(db.companies.update_one({"_id": ObjectId(ws)}, {"$addToSet": {"member_ids": member_id},
+                                                              "$set": {f"member_roles.{member_id}": "viewer"}}))
+    c = _connector(client, scopes=["read", "contacts", "drafts", "edit", "send", "delete"])
+    listed = {w["id"]: w for w in _call(client, c["token"], "list_workspaces")[1]}
+    assert listed[ws]["your_role"] == "Viewer"
+    assert _call(client, c["token"], "list_campaigns", {"workspace": ws})[0] is False   # reading is fine
+    for tool, args in (("create_draft", {"subject": "x", "body": "y"}), ("delete_campaign", {"id": camp["id"]}),
+                       ("search_contacts", {}), ("send_campaign", {"id": camp["id"], "confirm": True})):
+        err, text = _call(client, c["token"], tool, {"workspace": ws, **args})
+        assert err and "Viewer" in text, (tool, text)
+    assert asyncio.run(db.campaigns.count_documents({"company_id": ws})) == 1
+    # As editor: drafts yes, sending and deleting still no.
+    asyncio.run(db.companies.update_one({"_id": ObjectId(ws)}, {"$set": {f"member_roles.{member_id}": "editor"}}))
+    assert _call(client, c["token"], "create_draft", {"workspace": ws, "subject": "x", "body": "y"})[0] is False
+    err, text = _call(client, c["token"], "delete_campaign", {"workspace": ws, "id": camp["id"]})
+    assert err and "Editor" in text
+    stats = _call(client, c["token"], "get_campaign_stats", {"workspace": ws, "id": camp["id"]})
+    assert stats[0] is False
+
+
+def test_admin_sets_a_members_role(client, db, make_user, login):
+    owner = _signed_in(make_user, login)
+    ws = _ws(db, owner)
+    client.cookies.clear()
+    member = _signed_in(make_user, login)
+    member_id = str(asyncio.run(db.users.find_one({"email": member}))["_id"])
+    client.cookies.clear()
+    _signed_in(make_user, login, role="admin")
+    r = client.patch(f"/api/admin/users/{member_id}/companies", json={"company_ids": [ws], "roles": {ws: "editor"}}, headers={"Origin": FRONT})
+    assert r.status_code == 200, r.text
+    comp = asyncio.run(db.companies.find_one({"_id": ObjectId(ws)}))
+    assert member_id in comp["member_ids"] and comp["member_roles"][member_id] == "editor"
+    users = {u["id"]: u for u in client.get("/api/admin/users").json()}
+    assert users[member_id]["member_roles"][ws] == "editor"
+    bad = client.patch(f"/api/admin/users/{member_id}/companies", json={"company_ids": [ws], "roles": {ws: "owner"}}, headers={"Origin": FRONT})
+    assert bad.status_code == 422
+    client.patch(f"/api/admin/users/{member_id}/companies", json={"company_ids": []}, headers={"Origin": FRONT})
+    comp = asyncio.run(db.companies.find_one({"_id": ObjectId(ws)}))
+    assert member_id not in comp["member_ids"] and member_id not in (comp.get("member_roles") or {})

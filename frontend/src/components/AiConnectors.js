@@ -112,7 +112,7 @@ function Instructions({ connector }) {
 }
 
 const SCOPE_INFO = {
-  read: { label: "Read", hint: "Workspaces, newsletters and their results. Always on." },
+  read: { label: "Read", hint: "Workspaces, newsletters and their results. Needed for everything else." },
   contacts: { label: "Contacts", hint: "Names and email addresses of your contacts" },
   drafts: { label: "Save drafts", hint: "New newsletters, never sent by themselves" },
   edit: { label: "Edit newsletters", hint: "Change name, subject, title or text of unsent newsletters" },
@@ -121,37 +121,53 @@ const SCOPE_INFO = {
 };
 const SCOPE_ORDER = ["read", "contacts", "drafts", "edit", "send", "delete"];
 const RISKY = new Set(["send", "delete"]);
-export const DEFAULT_SCOPES = ["read", "drafts"];
+export const DEFAULT_SCOPES = ["read", "drafts"]; // only how older connectors without chosen rights behave
 
-/** What a connector may do, and in which workspaces. Your own access still applies. */
+/** What a connector may do, and in which workspaces. Your role in each workspace still limits it. */
 function Rights({ scopes, setScopes, workspaces, setWorkspaces }) {
   const [all, setAll] = useState(null);
   useEffect(() => {
     api.get("/mcp/workspaces").then(({ data }) => setAll(data.workspaces || [])).catch(() => setAll([]));
   }, []);
+  const others = scopes.filter((x) => x !== "read");
   const toggle = (id) => {
-    if (id === "read") return;
-    setScopes(scopes.includes(id) ? scopes.filter((x) => x !== id) : [...scopes, id]);
+    if (id === "read") {
+      if (others.length) return; // the other rights need reading
+      setScopes(scopes.includes("read") ? [] : ["read"]);
+      return;
+    }
+    const next = scopes.includes(id) ? scopes.filter((x) => x !== id) : [...scopes, id];
+    setScopes(next.some((x) => x !== "read") && !next.includes("read") ? ["read", ...next] : next);
   };
   const toggleWs = (id) => setWorkspaces(workspaces.includes(id) ? workspaces.filter((x) => x !== id) : [...workspaces, id]);
+  // Workspaces this connector would reach, and where your role keeps a right off.
+  const reach = (all || []).filter((w) => !workspaces.length || workspaces.includes(w.id));
+  const blockedIn = (id) => reach.filter((w) => !(w.allows || []).includes(id));
 
   return (
     <div data-testid="mcp-rights">
-      <p className="text-sm text-slate-700">What may it do?</p>
+      <p className="text-sm text-slate-700">What may it do? <span className="text-slate-400">Choose at least one.</span></p>
       <div className="mt-2 space-y-1.5">
         {SCOPE_ORDER.map((id) => {
-          const on = id === "read" || scopes.includes(id);
+          const on = scopes.includes(id);
           const risky = RISKY.has(id) && on;
+          const locked = id === "read" && others.length > 0;
+          const blocked = on ? blockedIn(id) : [];
           return (
-            <button key={id} type="button" onClick={() => toggle(id)} disabled={id === "read"} aria-pressed={on} data-testid={`mcp-scope-${id}`}
+            <button key={id} type="button" onClick={() => toggle(id)} aria-pressed={on} data-testid={`mcp-scope-${id}`}
               className={`w-full flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors ${
-                risky ? "border-red-300 bg-red-50/60" : on ? "border-[#7380b6]/40 bg-[#7380b6]/[0.06]" : "border-slate-200 hover:bg-slate-50"} ${id === "read" ? "cursor-default" : ""}`}>
+                risky ? "border-red-300 bg-red-50/60" : on ? "border-[#7380b6]/40 bg-[#7380b6]/[0.06]" : "border-slate-200 hover:bg-slate-50"} ${locked ? "cursor-default" : ""}`}>
               <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center ${on ? (risky ? "bg-red-500 text-white" : "bg-[#7380b6] text-white") : "border border-slate-300"}`}>
                 {on && <Check className="w-3 h-3" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm text-slate-900">{SCOPE_INFO[id].label}</span>
+                <span className="block text-sm text-slate-900">{SCOPE_INFO[id].label}{locked && <span className="text-xs text-slate-400"> · needed for the rights below</span>}</span>
                 <span className="block text-xs text-slate-500">{SCOPE_INFO[id].hint}</span>
+                {blocked.length > 0 && (
+                  <span className="block text-xs text-amber-700 mt-0.5" data-testid={`mcp-scope-blocked-${id}`}>
+                    Not in {blocked.map((w) => `${w.name} (${w.role_label})`).join(", ")}: your role there doesn't allow it.
+                  </span>
+                )}
               </span>
             </button>
           );
@@ -166,13 +182,14 @@ function Rights({ scopes, setScopes, workspaces, setWorkspaces }) {
           All my workspaces
         </button>
         {(all || []).map((w) => (
-          <button key={w.id} type="button" onClick={() => toggleWs(w.id)}
+          <button key={w.id} type="button" onClick={() => toggleWs(w.id)} title={`Your role: ${w.role_label}`}
             className={`h-8 px-3 rounded-full text-xs font-medium ${workspaces.includes(w.id) ? "bg-[#7380b6] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
-            {w.name}
+            {w.name}{w.role && w.role !== "owner" && <span className="opacity-70"> · {w.role_label}</span>}
           </button>
         ))}
         {all === null && <Loader2 className="w-4 h-4 animate-spin text-slate-400 self-center" />}
       </div>
+      <p className="mt-2 text-xs text-slate-400">The app never does more than your own role allows in a workspace: viewers can only read, editors can't send or delete.</p>
     </div>
   );
 }
@@ -202,7 +219,7 @@ export default function AiConnectors({ className = "rounded-[28px] bg-white clar
   useEffect(() => { load(); }, []);
 
   const start = () => {
-    setStep(1); setName("Claude"); setDays(90); setScopes(DEFAULT_SCOPES); setWorkspaces([]); setCreated(null); setOpen(true);
+    setStep(1); setName("Claude"); setDays(90); setScopes([]); setWorkspaces([]); setCreated(null); setOpen(true);
   };
 
   const create = async () => {
@@ -330,7 +347,8 @@ export default function AiConnectors({ className = "rounded-[28px] bg-white clar
               <div className="mt-5"><Rights scopes={scopes} setScopes={setScopes} workspaces={workspaces} setWorkspaces={setWorkspaces} /></div>
               <div className="flex justify-end gap-2 mt-6">
                 <button type="button" onClick={() => setOpen(false)} className="h-10 px-4 rounded-full text-sm text-slate-600 hover:bg-slate-100">Cancel</button>
-                <button type="button" onClick={create} disabled={busy || !name.trim()} data-testid="mcp-create-btn"
+                {!scopes.length && <span className="self-center text-xs text-slate-500 mr-auto" data-testid="mcp-rights-needed">Choose what the app may do first</span>}
+                <button type="button" onClick={create} disabled={busy || !name.trim() || !scopes.length} data-testid="mcp-create-btn"
                   className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium disabled:opacity-50">
                   {busy && <Loader2 className="w-4 h-4 animate-spin" />} Create link
                 </button>
@@ -373,7 +391,7 @@ export default function AiConnectors({ className = "rounded-[28px] bg-white clar
           <div className="mt-4"><Rights scopes={scopes} setScopes={setScopes} workspaces={workspaces} setWorkspaces={setWorkspaces} /></div>
           <div className="flex justify-end gap-2 mt-6">
             <button type="button" onClick={() => setEditing(null)} className="h-10 px-4 rounded-full text-sm text-slate-600 hover:bg-slate-100">Cancel</button>
-            <button type="button" onClick={saveRights} disabled={busy} data-testid="mcp-rights-save"
+            <button type="button" onClick={saveRights} disabled={busy || !scopes.length} data-testid="mcp-rights-save"
               className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium disabled:opacity-50">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />} Save
             </button>

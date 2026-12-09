@@ -6,7 +6,7 @@ import api, { formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
-import { Trash2, X, Check, Pencil, KeyRound } from "lucide-react";
+import { Trash2, X, Pencil, KeyRound } from "lucide-react";
 
 const PLANS = ["free", "pro", "enterprise"];
 
@@ -31,7 +31,7 @@ export default function Admin() {
 
   const saveAssign = async () => {
     try {
-      await api.patch(`/admin/users/${assign.user.id}/companies`, { company_ids: assign.selected });
+      await api.patch(`/admin/users/${assign.user.id}/companies`, { company_ids: assign.selected, roles: assign.roles });
       toast.success("Workspaces updated");
       setAssign(null);
       load();
@@ -170,7 +170,7 @@ export default function Admin() {
                   </td>
                   <td className="px-6 py-3">
                     <button data-testid={`assign-companies-${u.id}`}
-                      onClick={() => setAssign({ user: u, selected: [...(u.member_of || [])] })}
+                      onClick={() => setAssign({ user: u, selected: [...(u.member_of || [])], roles: { ...(u.member_roles || {}) } })}
                       className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-600">
                       {(u.member_of || []).length} linked
                     </button>
@@ -243,27 +243,41 @@ export default function Admin() {
               <h3 className="font-display font-semibold text-lg text-slate-900">Link workspaces</h3>
               <button onClick={() => setAssign(null)} className="p-1 hover:bg-slate-100 rounded-lg"><X className="h-5 w-5 text-slate-400" /></button>
             </div>
-            <p className="text-sm text-slate-500 mb-4">Choose which companies <b>{assign.user.name || assign.user.email}</b> can access.</p>
+            <p className="text-sm text-slate-500 mb-4">Choose which workspaces <b>{assign.user.name || assign.user.email}</b> can access, and their role there.</p>
             <div className="space-y-1.5 max-h-72 overflow-y-auto">
               {companies.map((c) => {
                 const owned = c.owner_id === assign.user.id;
                 const checked = owned || assign.selected.includes(c.id);
+                const role = assign.roles?.[c.id] || "manager";
                 return (
-                  <button key={c.id} data-testid={`assign-company-${c.id}`} disabled={owned} onClick={() => !owned && toggleSel(c.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left clara-trans ${owned ? "opacity-60 cursor-default" : "hover:bg-slate-50"}`}>
-                    <span className={`h-8 w-8 rounded-lg flex items-center justify-center text-xs font-bold ${checked ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-500"}`}>
-                      {c.name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm text-slate-800 truncate">{c.name}</div>
-                      {owned && <div className="text-[11px] text-slate-400">Owner</div>}
-                    </div>
-                    {checked && <Check className="h-4 w-4 text-rose-600" />}
-                  </button>
+                  <div key={c.id} className={`flex items-center gap-2 rounded-xl clara-trans ${owned ? "opacity-60" : "hover:bg-slate-50"}`}>
+                    <button data-testid={`assign-company-${c.id}`} disabled={owned} onClick={() => !owned && toggleSel(c.id)}
+                      className={`flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left ${owned ? "cursor-default" : ""}`}>
+                      <span className={`h-8 w-8 rounded-lg flex items-center justify-center text-xs font-bold ${checked ? "bg-[#7380b6] text-white" : "bg-slate-100 text-slate-500"}`}>
+                        {c.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm text-slate-800 truncate">{c.name}</div>
+                        {owned && <div className="text-[11px] text-slate-400">Owner</div>}
+                      </div>
+                    </button>
+                    {checked && !owned && (
+                      <select value={role} data-testid={`assign-role-${c.id}`} aria-label={`Role in ${c.name}`}
+                        onChange={(e) => setAssign((a) => ({ ...a, roles: { ...(a.roles || {}), [c.id]: e.target.value } }))}
+                        className="mr-2 h-8 rounded-full border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none">
+                        <option value="manager">Manager</option>
+                        <option value="editor">Editor</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    )}
+                  </div>
                 );
               })}
             </div>
-            <div className="flex justify-end gap-2 mt-5">
+            <p className="text-[11px] text-slate-500 mt-3 leading-relaxed">
+              Their AI connectors follow this role: <b>Manager</b> may do everything, <b>Editor</b> can read, see contacts, write and edit but not send or delete, <b>Viewer</b> can only read.
+            </p>
+            <div className="flex justify-end gap-2 mt-4">
               <button onClick={() => setAssign(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
               <button data-testid="save-assign-companies-btn" onClick={saveAssign} className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full">Save</button>
             </div>

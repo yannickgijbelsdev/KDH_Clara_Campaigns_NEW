@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Annotated, Any, List, Optional
+from typing import Literal, Dict, Annotated, Any, List, Optional
 from bson import ObjectId
 from pydantic import BaseModel, BeforeValidator, Field, ConfigDict, EmailStr
 
@@ -168,6 +168,8 @@ class BrandingInput(BaseModel):
 
 class AdminCompaniesInput(BaseModel):
     company_ids: List[str] = Field(default_factory=list, max_length=2000)
+    # workspace id → role of this person there (manager, editor or viewer); missing = manager
+    roles: Dict[str, Literal["manager", "editor", "viewer"]] = Field(default_factory=dict, max_length=2000)
 
 
 class AdminUserUpdateInput(BaseModel):

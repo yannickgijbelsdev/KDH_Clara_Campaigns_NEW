@@ -940,6 +940,7 @@ async def admin_users(user=Depends(A.get_current_user)):
             "created_at": r.get("created_at"),
             "companies": await db.companies.count_documents({"owner_id": rid}),
             "member_of": [str(c["_id"]) for c in member_of],
+            "member_roles": {str(c["_id"]): (c.get("member_roles") or {}).get(rid) or "manager" for c in member_of},
         })
     return out
 
@@ -966,10 +967,12 @@ async def admin_set_companies(user_id: str, data: AdminCompaniesInput, user=Depe
         if c.get("owner_id") == user_id:
             continue
         if cid in selected:
-            await db.companies.update_one({"_id": c["_id"]}, {"$addToSet": {"member_ids": user_id}})
+            await db.companies.update_one({"_id": c["_id"]}, {"$addToSet": {"member_ids": user_id},
+                                                               "$set": {f"member_roles.{user_id}": data.roles.get(cid, "manager")}})
         else:
-            await db.companies.update_one({"_id": c["_id"]}, {"$pull": {"member_ids": user_id}})
-    return {"ok": True, "company_ids": list(selected)}
+            await db.companies.update_one({"_id": c["_id"]}, {"$pull": {"member_ids": user_id},
+                                                               "$unset": {f"member_roles.{user_id}": ""}})
+    return {"ok": True, "company_ids": list(selected), "roles": {cid: data.roles.get(cid, "manager") for cid in selected}}
 
 
 @api.patch("/admin/users/{user_id}/license")
