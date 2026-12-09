@@ -60,7 +60,7 @@ export default function Plans() {
                 isCurrent ? "ring-2 ring-[#7380b6] shadow-[0_10px_40px_-12px_rgba(115,128,182,0.5)] -translate-y-1"
                 : p.popular ? "ring-2 ring-rose-500" : "ring-1 ring-transparent"}`}>
               {isCurrent ? (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#5F6CA6] text-white text-[11px] font-semibold px-3 py-1 rounded-full flex items-center gap-1">
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#7380b6] text-white text-[11px] font-semibold px-3 py-1 rounded-full flex items-center gap-1">
                   <Check className="h-3 w-3" /> Current plan
                 </span>
               ) : p.popular ? (
@@ -86,7 +86,7 @@ export default function Plans() {
               ) : (
                 <button data-testid={`request-plan-${p.id}`} onClick={() => request(p)} disabled={busy === p.id}
                   className={`inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full py-2.5 clara-trans disabled:opacity-60 ${
-                    p.paid ? "bg-rose-600 hover:bg-rose-700 text-white" : "border border-slate-200 hover:bg-slate-50 text-slate-700"}`}>
+                    p.paid ? "bg-[#7380b6] hover:bg-[#5f6ca3] text-white" : "border border-slate-200 hover:bg-slate-50 text-slate-700"}`}>
                   {busy === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {p.paid ? "Request this plan" : "Switch to Free"}
                 </button>
@@ -105,7 +105,7 @@ export default function Plans() {
           <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setQuote(null)}>
             <motion.div initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }}
               onClick={(e) => e.stopPropagation()} data-testid="quote-popup"
-              className="w-full max-w-md bg-white rounded-3xl clara-soft shadow-2xl overflow-hidden">
+              className="w-full max-w-md rounded-[28px] bg-white clara-soft shadow-2xl overflow-hidden">
               <div className="bg-gradient-to-br from-rose-500 to-rose-700 text-white px-7 py-6">
                 <Mail className="h-7 w-7 mb-2" />
                 <h2 className="font-display text-xl font-bold">Request received!</h2>

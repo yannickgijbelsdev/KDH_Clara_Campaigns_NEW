@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, subDays, parseISO } from "date-fns";
 import {
-  LineChart, Line, PieChart, Pie, Cell, BarChart, Bar,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
-import {
-  Send, MailOpen, MousePointerClick, UserPlus, UserMinus,
-  FlaskConical, AlertCircle, Percent, Loader2, CalendarDays, Clock,
-} from "lucide-react";
+import { Send, MailOpen, MousePointerClick, UserPlus, Loader2, CalendarDays, Clock } from "lucide-react";
 import api from "@/lib/api";
+import { PageTabs } from "@/components/AppLayout";
+import { ChartTooltip, LegendChips, Gradient, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
 import { Calendar } from "@/components/ui/calendar";
 
 const SEND_TYPE_META = {
@@ -20,25 +19,51 @@ const SEND_TYPE_META = {
 };
 const PRESETS = [{ label: "7 days", days: 7 }, { label: "30 days", days: 30 }, { label: "90 days", days: 90 }];
 
-function Kpi({ icon: Icon, label, value, sub, color, testid }) {
+function Kpi({ icon: Icon, label, value, sub, tint, testid, spark, color }) {
   return (
-    <div data-testid={testid} className="bg-white rounded-2xl clara-soft p-4">
-      <div className={`h-9 w-9 rounded-xl flex items-center justify-center mb-2.5 ${color}`}><Icon className="h-[18px] w-[18px]" /></div>
-      <div className="text-2xl font-display font-bold text-slate-900 leading-none">{value}</div>
-      <div className="text-xs text-slate-500 mt-1">{label}{sub ? <span className="text-slate-400"> · {sub}</span> : null}</div>
+    <div data-testid={testid} className="rounded-[22px] bg-white clara-soft p-4 pb-3 flex flex-col">
+      <div className="flex items-center gap-2.5">
+        <span className={`h-9 w-9 rounded-2xl flex items-center justify-center ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
+        <span className="text-[13px] text-slate-500">{label}</span>
+      </div>
+      <div className="mt-3 flex items-baseline gap-2">
+        <span className="text-[28px] leading-none font-bold tracking-tight text-slate-900 tabular-nums">{value ?? 0}</span>
+        {sub && <span className="text-[12px] text-slate-500">{sub}</span>}
+      </div>
+      <div className="mt-2"><Sparkline values={spark} color={color} height={34} /></div>
     </div>
   );
 }
 
-function Panel({ title, action, children, testid }) {
+function MiniStat({ label, value, testid, warn }) {
   return (
-    <div data-testid={testid} className="bg-white rounded-3xl clara-soft p-5">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-display font-semibold text-slate-900">{title}</h3>
+    <span data-testid={testid} className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[13px] ${warn ? "bg-red-50 text-red-700" : "bg-white clara-soft text-slate-600"}`}>
+      {label} <b className="tabular-nums text-slate-900">{value ?? 0}</b>
+    </span>
+  );
+}
+
+function RateBar({ value = 0, color }) {
+  const v = Math.max(0, Math.min(100, Number(value) || 0));
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
+        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${v}%`, background: color }} />
+      </div>
+      <span className="w-12 text-right text-[12px] font-semibold tabular-nums text-slate-700">{v}%</span>
+    </div>
+  );
+}
+
+function Panel({ title, action, children, testid, className = "" }) {
+  return (
+    <section data-testid={testid} className={`rounded-[28px] bg-white clara-soft p-6 min-w-0 ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
         {action}
       </div>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -52,6 +77,7 @@ export default function AnalyticsPanel() {
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState(null);
   const [month, setMonth] = useState(new Date());
+  const [hidden, setHidden] = useState(() => new Set());
 
   const to = format(new Date(), "yyyy-MM-dd");
   const from = format(subDays(new Date(), days - 1), "yyyy-MM-dd");
@@ -69,7 +95,6 @@ export default function AnalyticsPanel() {
   }, [days, category, campaignId]);
 
   const t = data?.totals;
-  const shortDate = (d) => { try { return format(parseISO(d), "MMM d"); } catch { return d; } };
 
   const sendTypeData = useMemo(() => {
     if (!data) return [];
@@ -79,7 +104,7 @@ export default function AnalyticsPanel() {
   }, [data]);
 
   const campaignBars = useMemo(() => (data?.per_campaign || []).slice(0, 8).map((c) => ({
-    name: c.name.length > 18 ? c.name.slice(0, 18) + "…" : c.name,
+    name: c.name, full: c.name,
     open_rate: c.open_rate, click_rate: c.click_rate, send_type: c.send_type,
   })), [data]);
 
@@ -119,33 +144,34 @@ export default function AnalyticsPanel() {
   }, [data]);
   const fmtHour = (h) => `${String(h).padStart(2, "0")}:00`;
 
+  const series = data?.timeseries || [];
+  const spark = (k) => series.map((d) => d[k] || 0);
+  const toggle = (k) => setHidden((h) => { const n = new Set(h); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const sendTotal = sendTypeData.reduce((a, e) => a + e.value, 0);
+  const growthData = (data?.subscriber_growth || []).map((d) => ({ ...d, unsubscribed: -(d.unsubscribed || 0) }));
+  const netGrowth = (data?.subscriber_growth || []).reduce((a, d) => a + (d.added || 0) - (d.unsubscribed || 0), 0);
+
   return (
-    <div className="space-y-5" data-testid="analytics-panel">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-display font-bold text-slate-900">Analytics</h2>
-          <p className="text-sm text-slate-500">{from} → {to}</p>
+    <div className="space-y-6" data-testid="analytics-panel">
+      {/* Header, as on every Clara page */}
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="min-w-0 mr-auto">
+          <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.02em] text-slate-900">Analytics</h1>
+          <p className="mt-0.5 text-sm text-slate-500">{shortDate(from)} – {shortDate(to)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select data-testid="analytics-campaign-filter" value={campaignId} onChange={(e) => { setCampaignId(e.target.value); setSelectedDay(null); }}
-            className="text-sm border border-slate-200 rounded-full px-4 py-2 bg-white outline-none focus:ring-2 focus:ring-[#7380b6] max-w-[200px] truncate">
+            className="h-11 text-sm rounded-full pl-4 pr-8 bg-white clara-soft border-0 outline-none max-w-[220px] truncate">
             <option value="">All campaigns</option>
             {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select data-testid="analytics-category-filter" value={category} onChange={(e) => { setCategory(e.target.value); setSelectedDay(null); }}
-            className="text-sm border border-slate-200 rounded-full px-4 py-2 bg-white outline-none focus:ring-2 focus:ring-[#7380b6]">
+            className="h-11 text-sm rounded-full pl-4 pr-8 bg-white clara-soft border-0 outline-none">
             <option value="">All tags</option>
             {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <div className="flex bg-slate-100 rounded-full p-1">
-            {PRESETS.map((p) => (
-              <button key={p.days} data-testid={`analytics-range-${p.days}`} onClick={() => { setDays(p.days); setSelectedDay(null); }}
-                className={`text-sm px-3.5 py-1.5 rounded-full transition-colors ${days === p.days ? "bg-white text-[var(--clara-link)] font-semibold clara-soft" : "text-slate-500 hover:text-slate-700"}`}>
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <PageTabs value={days} onChange={(d) => { setDays(d); setSelectedDay(null); }}
+            tabs={PRESETS.map((p) => ({ id: p.days, label: p.label, testId: `analytics-range-${p.days}` }))} />
         </div>
       </div>
 
@@ -155,99 +181,122 @@ export default function AnalyticsPanel() {
         <div className="text-center py-16 text-slate-400 text-sm">Couldn't load analytics.</div>
       ) : (
         <>
-          {/* KPI cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Kpi testid="kpi-campaigns" icon={Send} label="Campaigns sent" value={t.campaigns_sent} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
-            <Kpi testid="kpi-emails" icon={Send} label="Emails delivered" value={t.emails_sent} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
-            <Kpi testid="kpi-open-rate" icon={MailOpen} label="Open rate" value={`${t.open_rate}%`} sub={`${t.opened} opens`} color="bg-emerald-50 text-emerald-600" />
-            <Kpi testid="kpi-click-rate" icon={MousePointerClick} label="Click rate" value={`${t.click_rate}%`} sub={`${t.clicked} clicks`} color="bg-amber-50 text-amber-600" />
-            <Kpi testid="kpi-added" icon={UserPlus} label="Subscribers added" value={t.subscribers_added} color="bg-[#7380b6]/10 text-[var(--clara-link)]" />
-            <Kpi testid="kpi-unsub" icon={UserMinus} label="Unsubscribed" value={t.unsubscribed} color="bg-rose-50 text-rose-600" />
-            <Kpi testid="kpi-tests" icon={FlaskConical} label="Test sends" value={t.test_sends} color="bg-sky-50 text-sky-600" />
-            <Kpi testid="kpi-failed" icon={AlertCircle} label="Failed" value={t.failed} color="bg-rose-50 text-rose-600" />
+          {/* KPI cards with a small trend line */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Kpi testid="kpi-emails" icon={Send} label="Emails delivered" value={t.emails_sent} sub={`${t.campaigns_sent ?? 0} campaigns`} tint="bg-[#7380b6]/10 text-[#5f6ca3]" spark={spark("sent")} color={SERIES.sent.color} />
+            <Kpi testid="kpi-open-rate" icon={MailOpen} label="Open rate" value={`${t.open_rate ?? 0}%`} sub={`${t.opened ?? 0} opens`} tint="bg-emerald-50 text-emerald-600" spark={spark("opened")} color={SERIES.opened.color} />
+            <Kpi testid="kpi-click-rate" icon={MousePointerClick} label="Click rate" value={`${t.click_rate ?? 0}%`} sub={`${t.clicked ?? 0} clicks`} tint="bg-amber-50 text-amber-600" spark={spark("clicked")} color={SERIES.clicked.color} />
+            <Kpi testid="kpi-added" icon={UserPlus} label="New subscribers" value={t.subscribers_added} sub={`${t.unsubscribed ?? 0} left`} tint="bg-sky-50 text-sky-600" spark={(data.subscriber_growth || []).map((d) => d.added || 0)} color="#38bdf8" />
+          </div>
+          <div className="flex flex-wrap gap-2 -mt-1" data-testid="kpi-small">
+            <MiniStat testid="kpi-campaigns" label="Campaigns sent" value={t.campaigns_sent} />
+            <MiniStat testid="kpi-unsub" label="Unsubscribed" value={t.unsubscribed} />
+            <MiniStat testid="kpi-tests" label="Test sends" value={t.test_sends} />
+            <MiniStat testid="kpi-failed" label="Failed" value={t.failed} warn={t.failed > 0} />
           </div>
 
-          {/* Line chart + send-type pie */}
-          <div className="grid lg:grid-cols-3 gap-5">
-            <Panel testid="chart-timeseries" title="Sends, opens & clicks over time" action={null}>
-              <div className="lg:col-span-2">
-                <ResponsiveContainer width="100%" height={280}>
-                  <LineChart data={data.timeseries} margin={{ left: -18, right: 8, top: 6 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" vertical={false} />
-                    <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
-                    <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Line type="monotone" dataKey="sent" name="Sent" stroke="#7380b6" strokeWidth={2.5} dot={false} />
-                    <Line type="monotone" dataKey="opened" name="Opened" stroke="#10B981" strokeWidth={2.5} dot={false} />
-                    <Line type="monotone" dataKey="clicked" name="Clicked" stroke="#F59E0B" strokeWidth={2.5} dot={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </Panel>
+          {/* Area chart over the full width */}
+          <Panel testid="chart-timeseries" title="Sends, opens and clicks"
+            action={<LegendChips keys={["sent", "opened", "clicked"]} totals={{ sent: t.emails_sent, opened: t.opened, clicked: t.clicked }} hidden={hidden} onToggle={toggle} />}>
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart data={series} margin={{ left: -18, right: 6, top: 8, bottom: 0 }}>
+                <defs>{["sent", "opened", "clicked"].map((k) => <Gradient key={k} id={`an-${k}`} color={SERIES[k].color} />)}</defs>
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis dataKey="date" tickFormatter={shortDate} tick={AXIS_TICK} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={32} />
+                <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "rgba(115,128,182,.35)", strokeWidth: 1 }} />
+                {["sent", "opened", "clicked"].map((k) => (
+                  <Area key={k} type="monotone" dataKey={k} name={SERIES[k].label} hide={hidden.has(k)} stroke={SERIES[k].color} strokeWidth={2.5}
+                    fill={`url(#an-${k})`} dot={false} activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--clara-surface)" }} />
+                ))}
+              </AreaChart>
+            </ResponsiveContainer>
+          </Panel>
 
+          <div className="grid lg:grid-cols-3 gap-5">
+            {/* Send types: donut with the total in the middle */}
             <Panel testid="chart-sendtypes" title="Send types">
               {!sendTypeData.length ? (
-                <div className="text-sm text-slate-400 py-16 text-center">No sends in this period.</div>
+                <div className="clara-well text-sm text-slate-500 py-16 text-center">No sends in this period.</div>
               ) : (
                 <>
-                  <ResponsiveContainer width="100%" height={200}>
-                    <PieChart>
-                      <Pie data={sendTypeData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
-                        {sendTypeData.map((e, i) => <Cell key={i} fill={e.color} />)}
-                      </Pie>
-                      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="space-y-1.5 mt-2">
-                    {sendTypeData.map((e) => (
-                      <div key={e.name} className="flex items-center justify-between text-sm">
-                        <span className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full" style={{ background: e.color }} /> {e.name}</span>
-                        <b className="text-slate-900">{e.value}</b>
-                      </div>
-                    ))}
+                  <div className="relative">
+                    <ResponsiveContainer width="100%" height={190}>
+                      <PieChart>
+                        <Pie data={sendTypeData} dataKey="value" nameKey="name" innerRadius={62} outerRadius={86} paddingAngle={3} cornerRadius={8} stroke="none">
+                          {sendTypeData.map((e, i) => <Cell key={i} fill={e.color} />)}
+                        </Pie>
+                        <Tooltip content={<ChartTooltip labelFormatter={() => "Send type"} />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-[26px] font-bold leading-none tabular-nums text-slate-900">{sendTotal}</span>
+                      <span className="text-[11px] text-slate-500 mt-1">sends</span>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5 mt-3">
+                    {sendTypeData.map((e) => {
+                      const pct = sendTotal ? Math.round((e.value / sendTotal) * 100) : 0;
+                      return (
+                        <div key={e.name}>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="flex items-center gap-2 text-slate-600"><span className="h-2.5 w-2.5 rounded-full" style={{ background: e.color }} /> {e.name}</span>
+                            <span className="tabular-nums"><b className="text-slate-900">{e.value}</b> <span className="text-slate-400">· {pct}%</span></span>
+                          </div>
+                          <div className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: e.color }} /></div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               )}
             </Panel>
-          </div>
 
-          {/* Subscriber growth + per-campaign rates */}
-          <div className="grid lg:grid-cols-2 gap-5">
-            {!campaignId && (
-              <Panel testid="chart-growth" title="Subscriber growth">
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={data.subscriber_growth} margin={{ left: -18, right: 8, top: 6 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" vertical={false} />
-                  <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
-                  <Tooltip labelFormatter={shortDate} contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="added" name="Added" fill="#7380b6" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="unsubscribed" name="Unsubscribed" fill="#F43F5E" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </Panel>
-            )}
-
-            <Panel testid="chart-campaign-rates" title="Open & click rate per campaign">
+            {/* Open and click rate per campaign: readable bars instead of a cramped chart */}
+            <Panel testid="chart-campaign-rates" title="Open and click rate per campaign" className="lg:col-span-2">
               {!campaignBars.length ? (
-                <div className="text-sm text-slate-400 py-16 text-center">No campaigns sent in this period.</div>
+                <div className="clara-well text-sm text-slate-500 py-16 text-center">No campaigns sent in this period.</div>
               ) : (
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={campaignBars} layout="vertical" margin={{ left: 8, right: 16, top: 6 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(127,137,160,.22)" horizontal={false} />
-                    <XAxis type="number" unit="%" tick={{ fontSize: 11, fill: "#8B95A7" }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11, fill: "#A3ADBF" }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--clara-line-strong)", background: "var(--clara-surface)", color: "var(--clara-text)", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="open_rate" name="Open %" fill="#10B981" radius={[0, 4, 4, 0]} />
-                    <Bar dataKey="click_rate" name="Click %" fill="#F59E0B" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4 text-[12px] text-slate-500">
+                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: SERIES.opened.color }} /> Opened</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: SERIES.clicked.color }} /> Clicked</span>
+                  </div>
+                  {campaignBars.map((c, i) => (
+                    <div key={i} className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)] items-center gap-4" data-testid={`campaign-rate-${i}`}>
+                      <span className="text-[13px] font-medium text-slate-800 truncate" title={c.full}>{c.name}</span>
+                      <div className="space-y-1.5">
+                        <RateBar value={c.open_rate} color={SERIES.opened.color} />
+                        <RateBar value={c.click_rate} color={SERIES.clicked.color} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </Panel>
           </div>
+
+          {/* Subscriber growth: new subscribers up, unsubscribes down */}
+          {!campaignId && (
+            <Panel testid="chart-growth" title="Subscriber growth"
+              action={<span className={`text-[13px] font-semibold tabular-nums ${netGrowth >= 0 ? "text-emerald-600" : "text-red-600"}`}>{netGrowth >= 0 ? "+" : ""}{netGrowth} net</span>}>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={growthData} stackOffset="sign" margin={{ left: -18, right: 6, top: 6, bottom: 0 }} barCategoryGap="22%">
+                  <defs>
+                    <Gradient id="gr-add" color={SERIES.added.color} from={1} to={0.55} />
+                    <Gradient id="gr-unsub" color={SERIES.unsubscribed.color} from={0.6} to={1} />
+                  </defs>
+                  <CartesianGrid stroke={GRID} vertical={false} />
+                  <XAxis dataKey="date" tickFormatter={shortDate} tick={AXIS_TICK} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={32} />
+                  <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => Math.abs(v)} />
+                  <ReferenceLine y={0} stroke="rgba(127,137,160,.35)" />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(115,128,182,.08)" }} />
+                  <Bar dataKey="added" name="New subscribers" stackId="g" fill="url(#gr-add)" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="unsubscribed" name="Unsubscribed" stackId="g" fill="url(#gr-unsub)" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </Panel>
+          )}
 
           {/* Calendar + day detail */}
           <div className="grid lg:grid-cols-2 gap-5">
@@ -274,7 +323,7 @@ export default function AnalyticsPanel() {
 
             <Panel testid="analytics-day-detail" title={selectedDay ? `Activity on ${shortDate(selectedDay)}` : "Day detail"}>
               {!selectedDay ? (
-                <div className="text-sm text-slate-400 py-16 text-center">Select a day in the calendar to see everything that happened that day.</div>
+                <div className="clara-well text-sm text-slate-500 py-16 text-center">Select a day in the calendar to see everything that happened that day.</div>
               ) : (
                 <>
                   <div className="grid grid-cols-4 gap-2 mb-4">
@@ -284,7 +333,7 @@ export default function AnalyticsPanel() {
                       { l: "Clicked", v: dayDetail.clicked, c: "text-amber-600" },
                       { l: "Tests", v: dayDetail.tests, c: "text-sky-600" },
                     ].map((x) => (
-                      <div key={x.l} className="bg-slate-50 rounded-xl p-2.5 text-center">
+                      <div key={x.l} className="clara-well p-2.5 text-center">
                         <div className={`text-lg font-display font-bold ${x.c}`}>{x.v}</div>
                         <div className="text-[11px] text-slate-500">{x.l}</div>
                       </div>
@@ -295,7 +344,7 @@ export default function AnalyticsPanel() {
                   ) : (
                     <div className="space-y-2">
                       {dayDetail.campaigns.map((c) => (
-                        <div key={c.id} data-testid={`day-campaign-${c.id}`} className="flex items-center justify-between gap-3 border border-slate-100 rounded-xl px-3 py-2.5">
+                        <div key={c.id} data-testid={`day-campaign-${c.id}`} className="flex items-center justify-between gap-3 clara-well px-3.5 py-3">
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-slate-800 truncate">{c.name}</div>
                             <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: (SEND_TYPE_META[c.send_type]?.color || "#CBD5E1") + "22", color: SEND_TYPE_META[c.send_type]?.color || "#64748B" }}>
@@ -342,7 +391,7 @@ export default function AnalyticsPanel() {
                             return (
                               <div key={h} title={`${wd} ${fmtHour(h)} · ${v} opens`}
                                 data-testid={`heat-${w}-${h}`}
-                                className={`flex-1 h-5 rounded-[3px] ${isBest ? "ring-2 ring-amber-400" : ""}`}
+                                className={`flex-1 h-6 rounded-[5px] transition-transform hover:scale-110 ${isBest ? "ring-2 ring-amber-400 ring-offset-1" : ""}`}
                                 style={{ background: v ? `rgba(115,128,182,${alpha})` : "var(--clara-raised)" }} />
                             );
                           })}

@@ -15,8 +15,8 @@ const inp = "w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus
 
 function Card({ icon: Icon, tint, title, children }) {
   return (
-    <div className="bg-white rounded-3xl clara-soft p-6">
-      <h2 className="font-display font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
+    <div className="rounded-[28px] bg-white clara-soft p-6">
+      <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
         <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
         {title}
       </h2>
@@ -63,7 +63,7 @@ function AvatarCard() {
         </div>
         <div>
           <button data-testid="upload-avatar-btn" onClick={() => fileRef.current?.click()} disabled={busy}
-            className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full clara-trans disabled:opacity-60">
+            className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full clara-trans disabled:opacity-60">
             <Camera className="h-4 w-4" /> {av ? "Change photo" : "Upload photo"}
           </button>
           <p className="text-xs text-slate-400 mt-2">JPG, PNG or WEBP — up to 5 MB.</p>
@@ -123,7 +123,7 @@ function CodesModal({ codes, onClose }) {
     <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         onClick={(e) => e.stopPropagation()} data-testid="backup-codes-modal"
-        className="bg-white rounded-3xl clara-soft w-full max-w-md p-6">
+        className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
         <div className="flex justify-between items-center mb-2">
           <h3 className="font-display font-semibold text-lg text-slate-900">Your backup codes</h3>
           <button onClick={onClose} className="p-1 hover:bg-slate-100 rounded-lg"><X className="h-5 w-5 text-slate-400" /></button>
@@ -244,7 +244,7 @@ function MfaCard() {
               <div className="flex gap-2 mt-3">
                 <button onClick={closeVerify} className="flex-1 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
                 <button data-testid="mfa-verify-submit" onClick={submitVerify} disabled={busy || !verifyPw || verifyCode.trim().length < 6}
-                  className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full disabled:opacity-60">
+                  className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Continue
                 </button>
               </div>
@@ -269,7 +269,7 @@ function MfaCard() {
                   <div className="flex gap-2 mt-3">
                     <button onClick={() => setReset(null)} className="flex-1 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
                     <button data-testid="confirm-reset-mfa-btn" onClick={confirmReset} disabled={busy || code.length !== 6}
-                      className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full disabled:opacity-60">
+                      className="flex-1 inline-flex items-center justify-center gap-2 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
                       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Confirm
                     </button>
                   </div>
@@ -289,7 +289,7 @@ export default function Settings() {
   const { user } = useAuth();
   return (
     <AppLayout title="Account & Security" subtitle="Manage your profile, password and two-factor authentication">
-      <div className="max-w-2xl space-y-5">
+      <div className="grid gap-5 xl:grid-cols-2 items-start [&>*]:min-w-0">
         <Card icon={User} tint="bg-slate-100 text-slate-600" title="Account details">
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-3">

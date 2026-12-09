@@ -94,14 +94,14 @@ export default function Integrations() {
 
   return (
     <AppLayout title="Email / SMTP" subtitle="Send newsletters through your own SMTP server">
-      <div className="max-w-2xl">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" data-testid="smtp-config-card">
+      <div className="max-w-3xl">
+        <div className="bg-white rounded-[22px] clara-soft overflow-hidden" data-testid="smtp-config-card">
           <div className="flex items-center gap-4 p-6 border-b border-slate-100">
             <div className="h-12 w-12 rounded-xl bg-[#7380b6]/10 flex items-center justify-center">
               <Server className="h-6 w-6 text-[var(--clara-link)]" />
             </div>
             <div className="flex-1">
-              <h2 className="font-display font-semibold text-slate-900">SMTP server</h2>
+              <h2 className="text-[15px] font-semibold text-slate-900">SMTP server</h2>
               <p className="text-sm text-slate-500">Newsletters are sent through this workspace's SMTP server.</p>
             </div>
             {cfg.configured && (
@@ -196,7 +196,7 @@ export default function Integrations() {
 
                 <div className="flex flex-wrap items-center gap-3 mt-6">
                   <button data-testid="save-smtp-config" onClick={save} disabled={saving}
-                    className="inline-flex items-center gap-2 bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white text-sm font-medium px-4 py-2.5 rounded-full transition-colors disabled:opacity-60">
+                    className="inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2.5 rounded-full transition-colors disabled:opacity-60">
                     {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
                   </button>
                   <button data-testid="test-smtp-config" onClick={test} disabled={testing || !cfg.configured}
@@ -215,13 +215,13 @@ export default function Integrations() {
           </div>
         </div>
 
-        <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6" data-testid="timezone-card">
+        <div className="mt-5 bg-white rounded-[22px] clara-soft p-6" data-testid="timezone-card">
           <div className="flex items-center gap-4 mb-4">
             <div className="h-11 w-11 rounded-xl bg-[#7380b6]/10 flex items-center justify-center shrink-0">
               <Clock className="h-5 w-5 text-[var(--clara-link)]" />
             </div>
             <div>
-              <h3 className="font-display font-semibold text-slate-900">Timezone</h3>
+              <h3 className="text-[15px] font-semibold text-slate-900">Timezone</h3>
               <p className="text-sm text-slate-500">Scheduled sends and displayed times use this workspace timezone.</p>
             </div>
           </div>
@@ -231,15 +231,15 @@ export default function Integrations() {
               {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
             </select>
             <button data-testid="save-timezone" onClick={saveTimezone} disabled={savingTz}
-              className="inline-flex items-center justify-center gap-2 bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors disabled:opacity-60">
+              className="inline-flex items-center justify-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors disabled:opacity-60">
               {savingTz ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
             </button>
           </div>
           <p className="text-xs text-slate-400 mt-2">Current: <b>{timezone}</b> · {new Date().toLocaleString("en-US", { timeZone: timezone, timeStyle: "short", dateStyle: "medium" })}</p>
         </div>
 
-        <div className="mt-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-          <h3 className="font-display font-semibold text-slate-900 mb-1 flex items-center gap-2">
+        <div className="mt-5 bg-white rounded-[22px] clara-soft p-6">
+          <h3 className="text-[15px] font-semibold text-slate-900 mb-1 flex items-center gap-2">
             <BookOpen className="h-5 w-5 text-[var(--clara-link)]" /> How to set up SMTP
           </h3>
           <p className="text-sm text-slate-500 mb-5">Get these details from your email or hosting provider.</p>
@@ -251,7 +251,7 @@ export default function Integrations() {
               { t: "Set the sender", d: "Enter the sender address and name your recipients will see. Save and click ‘Send test email’ to receive a test in your own inbox." },
             ].map((step, i) => (
               <li key={i} className="flex gap-3">
-                <div className="h-7 w-7 rounded-full bg-[#5F6CA6] text-white text-sm font-semibold flex items-center justify-center shrink-0">{i + 1}</div>
+                <div className="h-7 w-7 rounded-full bg-[#7380b6] text-white text-sm font-semibold flex items-center justify-center shrink-0">{i + 1}</div>
                 <div>
                   <div className="text-sm font-medium text-slate-900">{step.t}</div>
                   <div className="text-sm text-slate-600 mt-0.5 leading-relaxed">{step.d}</div>

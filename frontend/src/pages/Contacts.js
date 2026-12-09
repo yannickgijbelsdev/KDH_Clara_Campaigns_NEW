@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import AppLayout from "@/components/AppLayout";
+import AppLayout, { PageTabs } from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
@@ -221,19 +221,19 @@ export default function Contacts() {
   const actions = (
     <div className="flex gap-2">
       <button data-testid="export-csv-btn" onClick={exportCsv}
-        className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
+        className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
         <Download className="h-4 w-4" /> Export
       </button>
       <button data-testid="import-csv-btn" onClick={() => setShowImport(true)}
-        className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
+        className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
         <Upload className="h-4 w-4" /> Import CSV
       </button>
       <button data-testid="delete-all-btn" onClick={deleteAll}
-        className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-rose-200 text-rose-600 rounded-full hover:bg-rose-50 transition-colors">
+        className="inline-flex items-center gap-2 h-11 px-4 rounded-full bg-white clara-soft text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
         <Trash2 className="h-4 w-4" /> Delete all
       </button>
       <button data-testid="add-contact-btn" onClick={() => setShowAdd(true)}
-        className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-colors">
+        className="inline-flex items-center gap-2 h-11 px-4 text-sm font-medium bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
         <Plus className="h-4 w-4" /> Contact
       </button>
     </div>
@@ -243,22 +243,16 @@ export default function Contacts() {
     <AppLayout title="Contacts" subtitle={`${contacts.length} recipient(s)`} actions={actions}>
       <BearLoader open={importing} label="Importing your contacts…" />
       <div className="mb-5 flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1">
-          {[["all", "All", contacts.length], ["subscribed", "Subscribed", subCount], ["unsubscribed", "Unsubscribed", unsubCount]].map(([id, label, n]) => (
-            <button key={id} data-testid={`group-tab-${id}`} onClick={() => setGroup(id)}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium clara-trans ${group === id ? "bg-white shadow-sm text-rose-600" : "text-slate-500 hover:text-slate-700"}`}>
-              {label} <span className={`text-xs ${group === id ? "text-rose-400" : "text-slate-400"}`}>{n}</span>
-            </button>
-          ))}
-        </div>
+        <PageTabs value={group} onChange={setGroup}
+          tabs={[["all", "All", contacts.length], ["subscribed", "Subscribed", subCount], ["unsubscribed", "Unsubscribed", unsubCount]].map(([id, label, n]) => ({ id, label, count: n, testId: `group-tab-${id}` }))} />
         <div className="relative flex-1 min-w-[180px] max-w-sm">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
           <input data-testid="contact-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts…"
-            className="pl-9 pr-3 py-2 border border-slate-200 rounded-full text-sm w-full focus:ring-2 focus:ring-rose-500 outline-none" />
+            className="h-11 pl-10 pr-4 rounded-full text-sm w-full bg-white clara-soft border-0 outline-none" />
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-[22px] clara-soft overflow-hidden">
         {!filtered.length ? (
           <div className="p-16 text-center text-slate-400">
             <Users className="h-12 w-12 mx-auto mb-4 opacity-40" />
@@ -266,7 +260,7 @@ export default function Contacts() {
           </div>
         ) : (
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+            <thead className="text-left">
               <tr>
                 <th className="text-left px-5 py-3 font-medium">Email</th>
                 <th className="text-left px-5 py-3 font-medium">Name</th>
@@ -326,7 +320,7 @@ export default function Contacts() {
           </div>
           <div className="flex justify-end gap-2 mt-5">
             <button onClick={() => setShowAdd(false)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
-            <button data-testid="save-contact-btn" onClick={add} className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-full">Save</button>
+            <button data-testid="save-contact-btn" onClick={add} className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full">Save</button>
           </div>
         </Modal>
       )}
@@ -347,7 +341,7 @@ export default function Contacts() {
                     const on = editForm.category_ids.includes(c.id);
                     return (
                       <button key={c.id} type="button" data-testid={`edit-cat-${c.id}`} onClick={() => toggleEditCat(c.id)}
-                        className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full transition-colors ${on ? "bg-[#5F6CA6] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                        className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full transition-colors ${on ? "bg-[#7380b6] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
                         <span className="h-2 w-2 rounded-full" style={{ background: on ? "#fff" : c.color }} /> {c.name}
                       </button>
                     );
@@ -359,7 +353,7 @@ export default function Contacts() {
           </div>
           <div className="flex justify-end gap-2 mt-5">
             <button onClick={() => setEditing(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
-            <button data-testid="update-contact-btn" onClick={saveEdit} className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-full">Save changes</button>
+            <button data-testid="update-contact-btn" onClick={saveEdit} className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full">Save changes</button>
           </div>
         </Modal>
       )}
@@ -379,7 +373,7 @@ export default function Contacts() {
               </div>
 
               <div>
-                <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-2">Assign tags to imported contacts (optional)</div>
+                <div className="text-[12px] font-semibold text-slate-500 mb-2">Assign tags to imported contacts (optional)</div>
                 {cats.length > 0 && (
                   <div className="flex flex-wrap gap-2 mb-2.5">
                     {cats.map((c) => {
@@ -387,7 +381,7 @@ export default function Contacts() {
                       return (
                         <button key={c.id} type="button" data-testid={`import-cat-${c.id}`}
                           onClick={() => setImportCats({ ...importCats, [c.id]: !on })}
-                          className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full transition-colors ${on ? "bg-[#5F6CA6] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                          className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full transition-colors ${on ? "bg-[#7380b6] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
                           <span className="h-2 w-2 rounded-full" style={{ background: on ? "#fff" : c.color }} /> {c.name}
                         </button>
                       );
@@ -401,7 +395,7 @@ export default function Contacts() {
               </div>
 
               <button data-testid="start-import-btn" onClick={analyzeImport} disabled={!importFile || analyzing}
-                className="w-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2.5 rounded-full flex items-center justify-center gap-2 disabled:opacity-50">
+                className="w-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2.5 rounded-full flex items-center justify-center gap-2 disabled:opacity-50">
                 {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import
               </button>
             </div>
@@ -419,7 +413,7 @@ export default function Contacts() {
               </div>
               <div className="flex flex-col gap-2">
                 <button data-testid="import-overwrite-btn" onClick={() => runImport(true)} disabled={importing}
-                  className="w-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2.5 rounded-full disabled:opacity-50">
+                  className="w-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2.5 rounded-full disabled:opacity-50">
                   Overwrite existing ({analysis.duplicates})
                 </button>
                 <button data-testid="import-skip-btn" onClick={() => runImport(false)} disabled={importing}

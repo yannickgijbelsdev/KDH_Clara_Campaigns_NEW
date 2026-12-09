@@ -120,7 +120,7 @@ export default function Campaigns() {
         <div className="bg-white rounded-xl border border-slate-200 p-16 text-center text-slate-400">
           <Mail className="h-12 w-12 mx-auto mb-4 opacity-40" />
           <p className="text-sm mb-4">No campaigns created yet.</p>
-          <button onClick={() => navigate("/campaigns/new")} className="bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2 rounded-full">
+          <button onClick={() => navigate("/campaigns/new")} className="bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-4 py-2 rounded-full">
             Create your first newsletter
           </button>
         </div>
@@ -129,12 +129,12 @@ export default function Campaigns() {
           {items.map((c, i) => (
             <motion.div key={c.id} data-testid={`campaign-card-${c.id}`}
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-              className="bg-white rounded-3xl clara-soft clara-hover clara-trans p-4 flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+              className="rounded-[28px] bg-white clara-soft clara-hover clara-trans p-4 flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
               <div className="flex items-center gap-4 min-w-0 flex-1 w-full">
               <CampaignThumb html={c.html} name={c.name} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <h3 className="font-display font-semibold text-slate-900 truncate">{c.name}</h3>
+                  <h3 className="text-[15px] font-semibold text-slate-900 truncate">{c.name}</h3>
                   <span className={`text-xs px-2.5 py-0.5 rounded-full border capitalize ${STATUS[c.status] || STATUS.draft}`}>{c.status}</span>
                 </div>
                 <p className="text-sm text-slate-500 mt-0.5 truncate">{c.subject || "No subject"}</p>

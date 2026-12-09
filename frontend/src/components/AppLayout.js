@@ -1,9 +1,8 @@
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatApiErrorDetail, API } from "@/lib/api";
-import { ClaraMark, Wordmark } from "@/components/Logo";
 import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
@@ -11,7 +10,7 @@ import { startTour } from "@/lib/useTour";
 import { useTheme } from "@/lib/theme";
 import { toast } from "sonner";
 import {
-  LogOut, AlertCircle, ChevronDown, Plus, Check, X, Crown, Lock, Search, ShieldCheck, HelpCircle, ExternalLink,
+  LogOut, AlertCircle, ChevronDown, ChevronRight, Plus, Check, X, Crown, Lock, Search, ShieldCheck, ExternalLink,
   LayoutDashboard, Send, BarChart3, Users, Palette, Code2, Mail, Building2, Sun, Moon, SunMoon,
 } from "lucide-react";
 
@@ -95,7 +94,7 @@ function Rail({ groups, setupOk }) {
 function MobileNav({ items, setupOk }) {
   const isActive = useIsActive();
   return (
-    <nav className="lg:hidden flex items-center gap-0.5 p-1.5 rounded-[26px] overflow-x-auto nav-scroll clara-rail">
+    <nav className="lg:hidden mb-6 flex items-center gap-0.5 p-1.5 rounded-[26px] overflow-x-auto nav-scroll clara-rail">
       {items.map(({ to, label, icon: Icon }) => {
         const active = isActive(to);
         return (
@@ -155,7 +154,7 @@ function WorkspaceSwitcher() {
       <button data-testid="workspace-switcher" onClick={() => setOpen(!open)} aria-expanded={open}
         aria-label={`Switch workspace: ${current?.name || "Workspace"}`} title="Switch workspace"
         className="relative flex h-[46px] w-[46px] items-center justify-center rounded-[15px] clara-logo-tile">
-        <ClaraMark size={21} />
+        <img src="/clara-mark.png" alt="" className="h-6 w-auto object-contain" />
         <span aria-hidden="true" className="absolute -right-[3px] -bottom-[3px] flex h-4 w-4 items-center justify-center rounded-full border-2 clara-switch-dot">
           <ChevronDown className="h-[9px] w-[9px]" strokeWidth={3} />
         </span>
@@ -301,36 +300,93 @@ function ThemeSwitch() {
   );
 }
 
-/* ---------- Banner ---------- */
+/* ---------- Notices (Clara's announcement pill) ---------- */
 
-function SetupBanner({ testid, title, children, onClick }) {
+function SetupNotice({ testid, title, children, onClick }) {
   return (
-    <div data-testid={testid} className="flex items-center gap-4 rounded-[22px] px-5 py-4 clara-notice">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full clara-notice-icon shrink-0">
-        <AlertCircle className="h-[18px] w-[18px]" />
+    <div data-testid={testid}
+      className="flex items-center gap-3 rounded-full bg-white clara-soft pl-2 pr-2 py-2 min-w-0">
+      <span className="shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 bg-amber-100 text-amber-800">
+        <AlertCircle className="h-3.5 w-3.5" /> Heads up
       </span>
-      <div className="text-sm text-[var(--clara-soft-text)] flex-1 leading-snug">
-        <b className="text-[var(--clara-text)] font-semibold">{title}</b> {children}
-      </div>
+      <p className="min-w-0 flex-1 text-[13px] text-slate-600 truncate" title={typeof children === "string" ? children : undefined}>
+        <span className="font-semibold text-slate-900">{title}</span> {children}
+      </p>
       <button onClick={onClick}
-        className="shrink-0 h-10 px-4 rounded-full border border-[var(--clara-line-strong)] text-sm font-medium text-[var(--clara-text)] hover:bg-[var(--clara-raised)]">
-        Set up
+        className="shrink-0 h-8 px-3.5 rounded-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-[12px] font-medium inline-flex items-center gap-1">
+        Set up <ChevronRight className="h-3.5 w-3.5" />
       </button>
     </div>
   );
 }
 
+/* ---------- Page header (as in Clara) ---------- */
+
+/** Title and one line of context on the left; view switches, secondary buttons and the main action on the right. */
+export function PageHeader({ title, subtitle, actions, children }) {
+  return (
+    <div className="mb-7 clara-fade-up" data-testid="page-header">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="min-w-0 mr-auto">
+          <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.02em] text-slate-900">{title}</h1>
+          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {children && <div className="mt-5 flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** Segmented control for switching views inside a page (Clara's PageTabs). */
+export function PageTabs({ tabs, value, onChange, size = "md" }) {
+  const h = size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-[13px]";
+  const group = useId();
+  return (
+    <div className="flex p-1 rounded-full bg-white clara-soft overflow-x-auto max-w-full" role="tablist">
+      {tabs.map((t) => {
+        const active = value === t.id;
+        return (
+          <button key={t.id} type="button" role="tab" aria-selected={active} onClick={() => onChange?.(t.id)} data-testid={t.testId}
+            className={`relative shrink-0 rounded-full font-medium inline-flex items-center gap-1.5 transition-colors duration-200 ${h} ${active ? "text-[var(--clara-ink)]" : "text-slate-600 hover:text-slate-900"}`}>
+            {active && (
+              <motion.span layoutId={`tabs-${group}`} className="absolute inset-0 rounded-full clara-rail-pill"
+                transition={{ type: "spring", stiffness: 520, damping: 40 }} />
+            )}
+            <span className="relative">{t.label}</span>
+            {t.count != null && <span className={`relative tabular-nums text-[11px] ${active ? "opacity-70" : "text-slate-400"}`}>{t.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Header buttons: `primary` is the page's main action (one per page). */
+export function HeaderButton({ primary = false, icon: Icon, children, className = "", testid, ...rest }) {
+  const look = primary
+    ? "bg-[#7380b6] hover:bg-[#5f6ca3] text-white"
+    : "bg-white clara-soft text-slate-700 hover:text-slate-900";
+  return (
+    <button type="button" data-testid={testid}
+      className={`h-11 ${children ? "px-4" : "w-11 justify-center"} rounded-full text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-50 ${look} ${className}`}
+      {...rest}>
+      {Icon && <Icon className="h-4 w-4" />}
+      {children}
+    </button>
+  );
+}
+
 /* ---------- Layout ---------- */
 
-export default function AppLayout({ children, title, subtitle, actions, eyebrow }) {
-  const { user, companies, activeCompany } = useAuth();
+export default function AppLayout({ children, title, subtitle, actions, wide }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [smtp, setSmtp] = useState(null);
   const [apiCfg, setApiCfg] = useState(null);
   const [branding, setBranding] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const current = companies?.find((c) => c.id === activeCompany);
 
   useEffect(() => {
     document.title = title ? `Clara Campaigns | ${title}` : "Clara Campaigns";
@@ -377,72 +433,70 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
   const pageLabel = flat.find((i) => location.pathname === i.to || location.pathname.startsWith(i.to + "/"))?.label
     || (location.pathname.startsWith("/settings") ? "Account & Security" : location.pathname.startsWith("/plans") ? "Plans & billing" : "");
 
+  const notices = [];
+  if (smtp && !smtp.configured && location.pathname !== "/integrations") {
+    notices.push(
+      <SetupNotice key="smtp" testid="simulation-banner" title="Simulation mode." onClick={() => navigate("/integrations")}>
+        No mail server yet, so campaigns are only previewed. Tracking and analytics still work.
+      </SetupNotice>
+    );
+  }
+  if (apiCfg && !apiCfg.website && !["/developers", "/plans"].includes(location.pathname)) {
+    notices.push(
+      <SetupNotice key="api" testid="api-warning-banner" title="Subscribe form not linked." onClick={() => navigate("/developers")}>
+        Add your website so people can subscribe from it.
+      </SetupNotice>
+    );
+  }
+
   return (
-    <div className="min-h-screen clara-canvas-bg text-[var(--clara-text)]">
+    <div className="min-h-screen clara-canvas-bg text-[var(--clara-text)] lg:pl-[104px]">
       {user && user.role !== "admin" && user.onboarded !== true && <Onboarding />}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <Rail groups={groups} setupOk={setupOk} />
 
-      <div className="px-4 sm:px-6 lg:pl-[136px] lg:pr-10 pt-7 pb-32">
-        <div className="mx-auto max-w-[1180px] flex flex-col gap-7">
-          {/* Top bar */}
-          <header className="clara-topbar flex items-center gap-4">
+      {/* Top bar, as in Clara: logo lockup, current page, round buttons on the right */}
+      <nav className="h-20 sticky top-0 z-30 clara-topbar" data-testid="workspace-topbar">
+        <div className="max-w-[1400px] mx-auto px-6 h-full flex items-center gap-3">
+          <div className="flex items-center shrink-0 min-w-0">
             <button onClick={() => navigate("/dashboard")} data-testid="brand-logo" aria-label="Clara Campaigns home"
-              className="flex items-center h-12 px-1.5 min-w-0">
-              <Wordmark product="Campaigns" size={20} />
+              className="flex items-center gap-3 hover:opacity-80 transition-opacity">
+              <img src="/clara-mark.png" alt="" className="h-7 w-auto object-contain" />
+              <span className="h-6 w-px bg-slate-200" />
+              <span className="font-display font-bold text-slate-900 text-[20px] leading-none whitespace-nowrap tracking-tight">Clara</span>
             </button>
+            <span className="font-display font-light text-slate-400 text-[12px] leading-none whitespace-nowrap tracking-tight ml-1.5" data-testid="product-tag">
+              Campaigns
+            </span>
             {pageLabel && (
-              <span className="hidden md:inline-flex items-center gap-3 min-w-0 text-[15px] font-medium text-[var(--clara-muted)]" data-testid="topbar-page-label">
-                <span className="h-5 w-px bg-[var(--clara-line-strong)]" />
-                <span className="truncate">{pageLabel}</span>
+              <span className="hidden sm:flex items-center gap-3 ml-3 min-w-0" data-testid="topbar-page-label">
+                <span className="h-1 w-1 rounded-full bg-slate-300" />
+                <span className="truncate text-[15px] font-medium text-slate-500">{pageLabel}</span>
               </span>
             )}
-            <div className="flex-1" />
-            <button onClick={() => navigate("/plans")} data-testid="plan-chip" title={`${user?.license?.plan || "free"} plan · manage`}
-              className={`hidden sm:flex items-center gap-2 h-12 pl-3 pr-4 rounded-3xl text-sm font-medium text-[var(--clara-text)] capitalize ${SURFACE}`}>
-              <span className="relative flex h-7 w-7 items-center justify-center rounded-full clara-notice-icon">
-                <span className="absolute -inset-0.5 rounded-full plan-pulse-ring ring-2 ring-[#F59E0B]/50" />
-                <Crown className="h-3.5 w-3.5" />
-              </span>
-              {user?.license?.plan || "free"}
-            </button>
+          </div>
+          <div className="flex-shrink-0 ml-auto flex items-center gap-2.5">
             <button data-testid="help-tour-btn" onClick={() => { if (!startTour(location.pathname)) toast.info("No tour for this page yet."); }}
-              title="Help & tour" aria-label="Help & tour"
-              className={`flex h-12 w-12 items-center justify-center rounded-3xl ${SURFACE}`}>
-              <HelpCircle className="h-[18px] w-[18px]" strokeWidth={1.7} />
+              className="h-12 px-4 rounded-full bg-white clara-soft text-sm font-medium text-slate-700 hover:text-slate-900 transition-all hover:scale-105">
+              Help
             </button>
             <button data-testid="global-search-btn" onClick={() => setSearchOpen(true)} title="Search (⌘K)" aria-label="Search"
-              className={`flex h-12 w-12 items-center justify-center rounded-3xl ${SURFACE}`}>
-              <Search className="h-[17px] w-[17px]" strokeWidth={1.7} />
+              className="w-12 h-12 rounded-full bg-white clara-soft flex items-center justify-center transition-all hover:scale-105">
+              <Search className="w-[18px] h-[18px] text-slate-500" />
             </button>
-          </header>
-
-          <MobileNav items={flat} setupOk={setupOk} />
-
-          <motion.main key={location.pathname} className="clara-main flex flex-col gap-7 min-w-0">
-            {smtp && !smtp.configured && location.pathname !== "/integrations" && (
-              <SetupBanner testid="simulation-banner" title="Simulation mode active." onClick={() => navigate("/integrations")}>
-                No SMTP server is set up yet — campaigns are delivered as a preview only. Tracking &amp; analytics still work.
-              </SetupBanner>
-            )}
-            {apiCfg && !apiCfg.website && !["/developers", "/plans"].includes(location.pathname) && (
-              <SetupBanner testid="api-warning-banner" title="Subscribe API not set up." onClick={() => navigate("/developers")}>
-                No website is linked, so people can't subscribe from your site yet. Add your website and grab the embed code.
-              </SetupBanner>
-            )}
-            {(title || subtitle || actions) && (
-              <div className="flex items-end justify-between gap-4 flex-wrap px-1.5 pt-5">
-                <div className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-[13px] font-semibold uppercase tracking-[.08em] text-[var(--clara-muted)]">{eyebrow || current?.name || "Clara Campaigns"}</span>
-                  {title && <h1 className="m-0 text-[34px] sm:text-[40px] leading-[1.05] font-bold tracking-[-0.03em] text-[var(--clara-text)]">{title}</h1>}
-                  {subtitle && <p className="text-sm text-[var(--clara-muted)]">{subtitle}</p>}
-                </div>
-                {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
-              </div>
-            )}
-            <div className="min-w-0">{children}</div>
-          </motion.main>
+          </div>
         </div>
+      </nav>
+
+      <div className={`px-4 sm:px-8 pt-2 pb-32 ${wide === false ? "max-w-[1080px] mx-auto" : ""}`}>
+        <MobileNav items={flat} setupOk={setupOk} />
+        {notices.length > 0 && (
+          <div className={`mb-7 grid gap-2.5 ${notices.length > 1 ? "xl:grid-cols-2" : ""}`} data-testid="setup-notices">{notices}</div>
+        )}
+        <main key={location.pathname} className="clara-page-in min-w-0">
+          {(title || subtitle || actions) && <PageHeader title={title} subtitle={subtitle} actions={actions} />}
+          {children}
+        </main>
       </div>
 
       <Dock />
@@ -450,12 +504,6 @@ export default function AppLayout({ children, title, subtitle, actions, eyebrow 
   );
 }
 
-export function PrimaryButton({ children, onClick, testid, icon: Icon, ...props }) {
-  return (
-    <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-      data-testid={testid} onClick={onClick} {...props}
-      className="inline-flex items-center gap-2 h-11 bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white text-sm font-semibold pl-4 pr-5 rounded-full shadow-[0_10px_24px_rgba(95,108,166,.32)] transition-colors disabled:opacity-60">
-      {Icon && <Icon className="h-4 w-4" strokeWidth={2} />}{children}
-    </motion.button>
-  );
+export function PrimaryButton({ children, onClick, testid, icon, ...props }) {
+  return <HeaderButton primary testid={testid} onClick={onClick} icon={icon} {...props}>{children}</HeaderButton>;
 }

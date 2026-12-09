@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import AppLayout from "@/components/AppLayout";
+import AppLayout, { PageTabs } from "@/components/AppLayout";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
-import { ShieldCheck, Users, Building2, Trash2, BadgeCheck, Ban, Crown, X, Check, Pencil, KeyRound } from "lucide-react";
+import { ShieldCheck, Building2, Trash2, BadgeCheck, Ban, Crown, X, Check, Pencil, KeyRound } from "lucide-react";
 
 const PLANS = ["free", "pro", "enterprise"];
 
@@ -119,19 +119,13 @@ export default function Admin() {
 
   return (
     <AppLayout title="Administration" subtitle="Manage users, licenses and companies">
-      <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1 w-fit mb-6">
-        {[["users", "Users", Users], ["companies", "Companies", Building2]].map(([id, label, Icon]) => (
-          <button key={id} data-testid={`admin-tab-${id}`} onClick={() => setTab(id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors ${tab === id ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
+      <div className="mb-6 w-fit">
+        <PageTabs value={tab} onChange={setTab} tabs={[{ id: "users", label: "Users", testId: "admin-tab-users" }, { id: "companies", label: "Companies", testId: "admin-tab-companies" }]} />
       </div>
-
       {tab === "users" ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-[22px] clara-soft overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+            <thead className="text-left">
               <tr>
                 <th className="text-left px-6 py-3 font-medium">User</th>
                 <th className="text-left px-6 py-3 font-medium">Role</th>
@@ -191,7 +185,7 @@ export default function Admin() {
                       ) : (
                         <button data-testid={`assign-license-${u.id}`}
                           onClick={() => setLicense(u, document.querySelector(`[data-testid="license-plan-${u.id}"]`).value, true)}
-                          className="text-xs px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full">Assign</button>
+                          className="text-xs px-3 py-1.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full">Assign</button>
                       )}
                     </div>
                   </td>
@@ -218,7 +212,7 @@ export default function Admin() {
           {companies.map((c, i) => (
             <motion.div key={c.id} data-testid={`admin-company-${c.id}`}
               initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-              className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              className="bg-white rounded-[22px] clara-soft p-5">
               <div className="flex items-start justify-between">
                 <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-rose-500 to-rose-700 text-white flex items-center justify-center font-bold text-lg">
                   {c.name.slice(0, 1).toUpperCase()}
@@ -230,7 +224,7 @@ export default function Admin() {
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
-              <div className="font-display font-semibold text-slate-900 mt-3">{c.name}</div>
+              <div className="text-[15px] font-semibold text-slate-900 mt-3">{c.name}</div>
               <div className="text-xs text-slate-500 mt-1">{c.campaigns} campaigns · {c.contacts} contacts</div>
             </motion.div>
           ))}
@@ -241,7 +235,7 @@ export default function Admin() {
         <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setAssign(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="assign-companies-modal"
-            className="bg-white rounded-3xl clara-soft w-full max-w-md p-6">
+            className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
             <div className="flex justify-between items-center mb-1">
               <h3 className="font-display font-semibold text-lg text-slate-900">Link workspaces</h3>
               <button onClick={() => setAssign(null)} className="p-1 hover:bg-slate-100 rounded-lg"><X className="h-5 w-5 text-slate-400" /></button>
@@ -268,7 +262,7 @@ export default function Admin() {
             </div>
             <div className="flex justify-end gap-2 mt-5">
               <button onClick={() => setAssign(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
-              <button data-testid="save-assign-companies-btn" onClick={saveAssign} className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-full">Save</button>
+              <button data-testid="save-assign-companies-btn" onClick={saveAssign} className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full">Save</button>
             </div>
           </motion.div>
         </div>
@@ -277,7 +271,7 @@ export default function Admin() {
         <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditUser(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="edit-user-modal"
-            className="bg-white rounded-3xl clara-soft w-full max-w-md p-6">
+            className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-display font-semibold text-lg text-slate-900">Edit user</h3>
               <button onClick={() => setEditUser(null)} className="p-1 hover:bg-slate-100 rounded-lg"><X className="h-5 w-5 text-slate-400" /></button>
@@ -308,7 +302,7 @@ export default function Admin() {
             <div className="flex justify-end gap-2 mt-6">
               <button onClick={() => setEditUser(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
               <button data-testid="save-user-btn" onClick={saveUser} disabled={savingEdit}
-                className="px-4 py-2 text-sm bg-[#5F6CA6] hover:opacity-90 text-white rounded-full disabled:opacity-60">Save changes</button>
+                className="px-4 py-2 text-sm bg-[#7380b6] hover:opacity-90 text-white rounded-full disabled:opacity-60">Save changes</button>
             </div>
           </motion.div>
         </div>
@@ -318,7 +312,7 @@ export default function Admin() {
         <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditCompany(null)}>
           <motion.div initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             onClick={(e) => e.stopPropagation()} data-testid="edit-company-modal"
-            className="bg-white rounded-3xl clara-soft w-full max-w-md p-6">
+            className="rounded-[28px] bg-white clara-soft w-full max-w-md p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-display font-semibold text-lg text-slate-900">Rename company</h3>
               <button onClick={() => setEditCompany(null)} className="p-1 hover:bg-slate-100 rounded-lg"><X className="h-5 w-5 text-slate-400" /></button>
@@ -330,7 +324,7 @@ export default function Admin() {
             <div className="flex justify-end gap-2 mt-6">
               <button onClick={() => setEditCompany(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
               <button data-testid="save-company-btn" onClick={saveCompany} disabled={savingEdit || !editCompany.name.trim()}
-                className="px-4 py-2 text-sm bg-[#5F6CA6] hover:opacity-90 text-white rounded-full disabled:opacity-60">Save</button>
+                className="px-4 py-2 text-sm bg-[#7380b6] hover:opacity-90 text-white rounded-full disabled:opacity-60">Save</button>
             </div>
           </motion.div>
         </div>

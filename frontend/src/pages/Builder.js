@@ -178,10 +178,10 @@ export default function Builder() {
   return (
     <AppLayout title={isNew ? "New newsletter" : "Edit newsletter"}>
       {/* toolbar */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-5 flex flex-wrap items-center gap-3">
+      <div className="bg-white rounded-[22px] clara-soft p-4 mb-5 flex flex-wrap items-center gap-3">
         <input data-testid="campaign-name-input" value={meta.name}
           onChange={(e) => setMeta({ ...meta, name: e.target.value })}
-          className="bg-transparent font-display font-semibold text-slate-900 border-0 border-b border-transparent hover:border-slate-200 focus:border-rose-500 outline-none px-1 py-0.5 min-w-[180px]" />
+          className="bg-transparent text-[15px] font-semibold text-slate-900 border-0 border-b border-transparent hover:border-slate-200 focus:border-rose-500 outline-none px-1 py-0.5 min-w-[180px]" />
         <input data-testid="campaign-subject-input" value={meta.subject} placeholder="Email subject…"
           onChange={(e) => setMeta({ ...meta, subject: e.target.value })}
           className="flex-1 min-w-[200px] text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none" />
@@ -199,7 +199,7 @@ export default function Builder() {
           className="inline-flex items-center gap-1.5 text-sm px-3 py-2 border border-slate-200 rounded-full hover:bg-slate-50 transition-colors">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save</button>
         <button data-testid="send-btn" onClick={async () => { if (await save()) setShowSend(true); }}
-          className="inline-flex items-center gap-1.5 text-sm px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-colors">
+          className="inline-flex items-center gap-1.5 text-sm px-4 py-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full transition-colors">
           <Send className="h-4 w-4" /> Send</button>
         {autoStatus && (
           <span data-testid="autosave-status" className="flex items-center gap-1.5 text-xs text-slate-400 ml-1">
@@ -222,8 +222,8 @@ export default function Builder() {
         <div className="grid grid-cols-12 gap-5">
           {/* palette */}
           <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sticky top-24">
-              <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-3">Blocks</div>
+            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-24">
+              <div className="text-[12px] font-semibold text-slate-500 mb-3">Blocks</div>
               <div className="grid grid-cols-2 gap-2">
                 {PALETTE.map((p) => (
                   <button key={p.type} data-testid={`add-block-${p.type}`} onClick={() => addBlock(p.type)}
@@ -281,8 +281,8 @@ export default function Builder() {
             </div>
           </div>
           <div className="col-span-12 lg:col-span-3">
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sticky top-24">
-              <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-3">Properties</div>
+            <div className="bg-white rounded-[22px] clara-soft p-4 sticky top-24">
+              <div className="text-[12px] font-semibold text-slate-500 mb-3">Properties</div>
               {!sel ? (
                 <p className="text-sm text-slate-400">Select a block to edit it.</p>
               ) : (
@@ -314,7 +314,7 @@ function TagInserter({ onInsert }) {
   const build = (key) => (fb.trim() ? `{{${key}|${fb.trim()}}}` : `{{${key}}}`);
   return (
     <div className="mb-3 -mt-1">
-      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-medium mb-1.5 flex items-center gap-1">
+      <div className="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1">
         <User className="h-3 w-3" /> Personalize
       </div>
       <div className="flex flex-wrap gap-1.5 mb-2">
@@ -666,7 +666,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
           )}
 
           <div className="mt-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-2">Or target by tag / category</div>
+            <div className="text-[12px] font-semibold text-slate-500 mb-2">Or target by tag / category</div>
             {allCats.length > 0 ? (
               <>
                 <div className="flex flex-wrap gap-2">
@@ -703,7 +703,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
           )}
 
           <div className="mt-4">
-            <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-2">When</div>
+            <div className="text-[12px] font-semibold text-slate-500 mb-2">When</div>
             <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 w-fit mb-3">
               <button data-testid="send-when-now" onClick={() => setWhen("now")}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${when === "now" ? "bg-white shadow-sm text-rose-600" : "text-slate-600"}`}>Send now</button>
@@ -730,7 +730,7 @@ function SendModal({ campaignId, html = "", onClose, onSent }) {
           <div className="flex-1" />
           <button onClick={onClose} className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50">Cancel</button>
           <button data-testid="confirm-send-btn" onClick={doSend} disabled={sending || count === 0}
-            className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-full flex items-center gap-2 disabled:opacity-50">
+            className="px-4 py-2 text-sm bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full flex items-center gap-2 disabled:opacity-50">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {when === "schedule" ? "Schedule" : `Send to ${count}`}
           </button>

@@ -1,109 +1,233 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import { format, subDays } from "date-fns";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import AppLayout from "@/components/AppLayout";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { Plus, Users, Send, Mail, Search } from "lucide-react";
+import { SkyIcon } from "@/components/SkyScene";
+import { ChartTooltip, LegendChips, Gradient, RateRing, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
+import { ChevronRight, Mail, Search, FileEdit, CalendarClock, UserMinus } from "lucide-react";
 
-const DOT = { sent: "bg-emerald-500", draft: "bg-slate-400", sending: "bg-amber-500", scheduled: "bg-sky-500", failed: "bg-rose-500" };
-const TAGBG = {
-  sent: "bg-emerald-50 text-emerald-600",
-  draft: "bg-slate-100 text-slate-500",
-  sending: "bg-amber-50 text-amber-600",
-  scheduled: "bg-sky-50 text-sky-600",
-  failed: "bg-rose-50 text-rose-600",
+const TAG = {
+  sent: "bg-emerald-50 text-emerald-700",
+  draft: "bg-slate-100 text-slate-600",
+  sending: "bg-amber-50 text-amber-700",
+  scheduled: "bg-sky-50 text-sky-700",
+  failed: "bg-red-50 text-red-700",
 };
+const DOT = { sent: "bg-emerald-500", draft: "bg-slate-400", sending: "bg-amber-500", scheduled: "bg-sky-500", failed: "bg-red-500" };
+
+const rise = (i = 0) => ({
+  initial: { opacity: 0, y: 10 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.4, delay: 0.04 * i, ease: [0.2, 0.8, 0.2, 1] },
+});
+
+/* Section card, the same as on Clara's home page. */
+function Card({ title, action, onAction, children, i = 0, className = "", testId }) {
+  return (
+    <motion.section {...rise(i)} className={`rounded-[28px] bg-white clara-soft p-6 ${className}`} data-testid={testId}>
+      {(title || action) && (
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+          {action && (
+            <button type="button" onClick={onAction} className="inline-flex items-center gap-1 text-[13px] font-medium text-slate-500 hover:text-slate-900">
+              {action} <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+      {children}
+    </motion.section>
+  );
+}
 
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
+  const [trend, setTrend] = useState(null);
   const [query, setQuery] = useState("");
+  const [hidden, setHidden] = useState(() => new Set());
+  const [now, setNow] = useState(() => new Date());
   const navigate = useNavigate();
-  const { activeCompany, companies } = useAuth();
+  const { user, activeCompany, companies } = useAuth();
   const current = companies.find((c) => c.id === activeCompany);
 
   useEffect(() => {
     api.get("/dashboard").then((r) => setData(r.data)).catch(() => {});
     api.get("/campaigns").then((r) => setCampaigns(r.data)).catch(() => {});
+    const to = format(new Date(), "yyyy-MM-dd");
+    const from = format(subDays(new Date(), 29), "yyyy-MM-dd");
+    api.get(`/analytics?from=${from}&to=${to}`).then((r) => setTrend(r.data)).catch(() => {});
+    const t = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(t);
   }, []);
 
-  const filtered = campaigns.filter((c) =>
-    [c.name, c.subject].join(" ").toLowerCase().includes(query.toLowerCase())
-  );
+  const hour = now.getHours();
+  const greeting = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = user?.name?.split(" ")[0] || "";
+
+  const attention = useMemo(() => {
+    const drafts = campaigns.filter((c) => c.status === "draft").length;
+    const scheduled = campaigns.filter((c) => c.status === "scheduled").length;
+    const list = [];
+    if (drafts) list.push({ id: "drafts", icon: FileEdit, tint: "bg-[#7380b6]/10 text-[#5f6ca3]", value: drafts, label: `draft${drafts === 1 ? "" : "s"} to finish`, onClick: () => navigate("/campaigns") });
+    if (scheduled) list.push({ id: "scheduled", icon: CalendarClock, tint: "bg-sky-50 text-sky-600", value: scheduled, label: `scheduled to send`, onClick: () => navigate("/campaigns") });
+    if (data?.total_unsubscribed) list.push({ id: "unsub", icon: UserMinus, tint: "bg-red-50 text-red-600", value: data.total_unsubscribed, label: "unsubscribed", onClick: () => navigate("/contacts") });
+    return list;
+  }, [campaigns, data, navigate]);
+
+  const filtered = campaigns.filter((c) => [c.name, c.subject].join(" ").toLowerCase().includes(query.toLowerCase()));
+  const series = trend?.timeseries || [];
+  const totals30 = {
+    sent: series.reduce((a, d) => a + (d.sent || 0), 0),
+    opened: series.reduce((a, d) => a + (d.opened || 0), 0),
+    clicked: series.reduce((a, d) => a + (d.clicked || 0), 0),
+  };
+  const growth = (trend?.subscriber_growth || []).map((d) => d.added || 0);
+  const toggle = (k) => setHidden((h) => { const n = new Set(h); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
   return (
-    <AppLayout title="Dashboard" subtitle="Your newsletters at a glance">
-      {/* Top floating row */}
-      <div className="flex items-start justify-between gap-4 mb-8 flex-wrap">
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 200, damping: 22 }}
-          className="bg-white rounded-3xl clara-soft clara-hover clara-trans p-5 flex items-center gap-4">
-          <div className="text-[42px] font-display font-bold text-slate-900 leading-none">{data?.total_campaigns ?? 0}</div>
-          <div className="leading-tight">
-            <div className="text-[11px] uppercase tracking-widest text-rose-500 font-bold">Clara</div>
-            <div className="text-sm font-semibold text-slate-700">Campaigns created</div>
+    <AppLayout wide={false}>
+      <div className="flex flex-col gap-8 pt-6">
+        <motion.header {...rise(0)} className="relative flex flex-wrap items-end gap-5 px-1">
+          <div className="relative min-w-0">
+            <p className="text-[13px] font-medium text-slate-500">{current?.name || "Workspace"} · Clara Campaigns</p>
+            <h1 className="mt-1 text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
+              <SkyIcon now={now} />{greeting}{firstName ? `, ${firstName}` : ""}
+            </h1>
+            <p className="mt-1 text-[15px] text-slate-500" data-testid="dashboard-clock">
+              {now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+            </p>
           </div>
-          <button data-testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}
-            className="ml-3 inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold px-5 py-3 rounded-full">
-            <Plus className="h-4 w-4" /> New campaign
-          </button>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 200, damping: 22, delay: 0.06 }}
-          className="bg-white rounded-full clara-soft px-5 py-3 flex items-center gap-4 text-sm">
-          <span className="flex items-center gap-2 text-slate-500"><Users className="h-4 w-4 text-slate-400" /> Contacts <b className="text-slate-900 text-base">{data?.total_contacts ?? 0}</b></span>
-          <span className="h-5 w-px bg-slate-200" />
-          <span className="flex items-center gap-2 text-slate-500"><Send className="h-4 w-4 text-slate-400" /> Sent <b className="text-slate-900 text-base">{data?.total_sent ?? 0}</b></span>
-        </motion.div>
-      </div>
-
-      {/* Central workspace card */}
-      <motion.div initial={{ opacity: 0, y: 22, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 160, damping: 22, delay: 0.1 }}
-        className="max-w-xl mx-auto bg-white rounded-3xl clara-soft overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
-          <span className="text-xs font-semibold text-slate-500 bg-slate-100 rounded-full px-3 py-1 whitespace-nowrap">{current?.name || "Workspace"}</span>
-          <div className="relative flex-1 max-w-[220px]">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input data-testid="dashboard-search" value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search campaigns…"
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-full bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none clara-trans" />
+          <div className="relative ml-auto flex items-center gap-2">
+            <button data-testid="new-campaign-btn" onClick={() => navigate("/campaigns/new")}
+              className="h-11 px-4 rounded-full text-sm font-medium inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white">New campaign</button>
+            <button onClick={() => navigate("/contacts")} className="h-11 px-4 rounded-full text-sm font-medium bg-white clara-soft text-slate-700 hover:text-slate-900">Contacts</button>
+            <button onClick={() => navigate("/analytics")} className="h-11 px-4 rounded-full text-sm font-medium bg-white clara-soft text-slate-700 hover:text-slate-900">Analytics</button>
           </div>
-        </div>
+        </motion.header>
 
-        <div className="px-3 pb-2">
-          {!campaigns.length ? (
-            <div className="px-2 py-10 text-center text-slate-400">
-              <Mail className="h-9 w-9 mx-auto mb-3 opacity-40" />
-              <p className="text-sm mb-4">No campaigns yet — create your first newsletter.</p>
-              <button onClick={() => navigate("/campaigns/new")} className="bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2 rounded-full">New campaign</button>
-            </div>
-          ) : !filtered.length ? (
-            <div className="px-2 py-10 text-center text-slate-400 text-sm">No campaigns match “{query}”.</div>
-          ) : filtered.slice(0, 8).map((c, i) => (
-            <motion.div key={c.id} data-testid={`recent-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}/analytics`)}
-              initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 + i * 0.04 }}
-              className="flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-slate-50 cursor-pointer clara-trans">
-              <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 shrink-0">
-                <Mail className="h-4 w-4 text-slate-500" />
-                <span className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${DOT[c.status] || DOT.draft}`} />
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-slate-800 truncate">{c.name}</div>
-                <div className="text-xs text-slate-400 truncate">{c.stats?.sent || 0} sent · {c.stats?.opened || 0} open · {c.stats?.clicked || 0} click</div>
-              </div>
-              <span className={`text-xs font-semibold capitalize rounded-full px-2.5 py-1 ${TAGBG[c.status] || TAGBG.draft}`}>{c.status}</span>
-            </motion.div>
-          ))}
-        </div>
-
-        {campaigns.length > 0 && (
-          <button onClick={() => navigate("/campaigns")}
-            className="w-full px-6 py-4 border-t border-slate-100 text-sm font-medium text-rose-600 hover:bg-rose-50/50 clara-trans">
-            View all campaigns
-          </button>
+        {!attention.length ? (
+          <motion.div {...rise(1)} className="px-1 text-sm text-slate-500" data-testid="dashboard-all-clear">Nothing needs your attention right now.</motion.div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="dashboard-attention">
+            {attention.map((it, i) => (
+              <motion.button key={it.id} {...rise(i + 1)} type="button" onClick={it.onClick} data-testid={`attention-${it.id}`}
+                className="group flex items-center gap-3.5 p-4 rounded-[22px] bg-white clara-soft clara-hover text-left">
+                <span className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center ${it.tint}`}><it.icon className="w-5 h-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[22px] leading-none font-bold text-slate-900 tabular-nums">{it.value}</span>
+                  <span className="block mt-1 text-[12.5px] text-slate-500 truncate">{it.label}</span>
+                </span>
+              </motion.button>
+            ))}
+          </div>
         )}
-      </motion.div>
+
+        <Card title="Last 30 days" action="Analytics" onAction={() => navigate("/analytics")} i={4} testId="dashboard-trend">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+            <LegendChips keys={["sent", "opened", "clicked"]} totals={totals30} hidden={hidden} onToggle={toggle} />
+            <div className="flex items-center gap-4">
+              <RateRing value={data?.open_rate} color={SERIES.opened.color} label="opened" size={68} />
+              <RateRing value={data?.click_rate} color={SERIES.clicked.color} label="clicked" size={68} />
+            </div>
+          </div>
+          {totals30.sent || totals30.opened ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <AreaChart data={series} margin={{ left: -18, right: 6, top: 6, bottom: 0 }}>
+                <defs>
+                  {["sent", "opened", "clicked"].map((k) => <Gradient key={k} id={`dash-${k}`} color={SERIES[k].color} />)}
+                </defs>
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis dataKey="date" tickFormatter={shortDate} tick={AXIS_TICK} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={32} />
+                <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "rgba(115,128,182,.35)", strokeWidth: 1 }} />
+                {["sent", "opened", "clicked"].map((k) => (
+                  <Area key={k} type="monotone" dataKey={k} name={SERIES[k].label} hide={hidden.has(k)}
+                    stroke={SERIES[k].color} strokeWidth={2.5} fill={`url(#dash-${k})`}
+                    activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--clara-surface)" }} dot={false} />
+                ))}
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="clara-well py-14 text-center text-sm text-slate-500">Send your first campaign to see opens and clicks here.</div>
+          )}
+        </Card>
+
+        <div className="grid gap-6 items-start lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <Card title="Recent campaigns" action="All campaigns" onAction={() => navigate("/campaigns")} i={5} testId="dashboard-recent">
+            <div className="relative mb-3">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input data-testid="dashboard-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search campaigns…"
+                className="w-full h-10 pl-10 pr-3 text-sm rounded-full border border-slate-200 outline-none" />
+            </div>
+            {!campaigns.length ? (
+              <div className="clara-well px-4 py-10 text-center text-sm text-slate-500">
+                <Mail className="h-8 w-8 mx-auto mb-3 opacity-40" />
+                No campaigns yet. Create your first newsletter.
+              </div>
+            ) : !filtered.length ? (
+              <div className="py-10 text-center text-slate-400 text-sm">No campaigns match “{query}”.</div>
+            ) : (
+              <div className="-mx-2">
+                {filtered.slice(0, 6).map((c) => {
+                  const sent = c.stats?.sent || 0;
+                  const rate = sent ? Math.round(((c.stats?.opened || 0) / sent) * 100) : null;
+                  return (
+                    <button key={c.id} data-testid={`recent-${c.id}`} onClick={() => navigate(`/campaigns/${c.id}/analytics`)}
+                      className="w-full flex items-center gap-3 px-2 py-2.5 rounded-2xl hover:bg-slate-50 text-left">
+                      <span className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 shrink-0">
+                        <Mail className="h-4 w-4 text-slate-500" />
+                        <span className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${DOT[c.status] || DOT.draft}`} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium text-slate-900 truncate">{c.name}</span>
+                        <span className="block text-xs text-slate-500 truncate">{sent} sent · {c.stats?.opened || 0} opened · {c.stats?.clicked || 0} clicked</span>
+                      </span>
+                      {rate != null && (
+                        <span className="hidden sm:flex items-center gap-2 w-24" title={`${rate}% opened`}>
+                          <span className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${rate}%` }} />
+                          </span>
+                          <span className="text-[11px] tabular-nums text-slate-500 w-8 text-right">{rate}%</span>
+                        </span>
+                      )}
+                      <span className={`text-[11px] font-medium capitalize rounded-full px-2.5 py-1 ${TAG[c.status] || TAG.draft}`}>{c.status}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Audience" action="Contacts" onAction={() => navigate("/contacts")} i={6} testId="dashboard-audience">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="text-[34px] leading-none font-bold tracking-tight text-slate-900 tabular-nums">{(data?.total_contacts ?? 0).toLocaleString("en-GB")}</div>
+                <div className="mt-1.5 text-[13px] text-slate-500">subscribed contacts</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[15px] font-semibold text-emerald-600 tabular-nums">+{growth.reduce((a, b) => a + b, 0)}</div>
+                <div className="text-[11px] text-slate-500">last 30 days</div>
+              </div>
+            </div>
+            <div className="mt-4"><Sparkline values={growth} color="#7380b6" height={56} /></div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <div className="clara-well px-3.5 py-3">
+                <div className="text-[18px] font-bold text-slate-900 tabular-nums">{data?.total_campaigns ?? 0}</div>
+                <div className="text-[11.5px] text-slate-500">campaigns</div>
+              </div>
+              <div className="clara-well px-3.5 py-3">
+                <div className="text-[18px] font-bold text-slate-900 tabular-nums">{(data?.total_sent ?? 0).toLocaleString("en-GB")}</div>
+                <div className="text-[11.5px] text-slate-500">emails sent</div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
     </AppLayout>
   );
 }

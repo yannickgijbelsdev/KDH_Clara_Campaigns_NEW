@@ -39,13 +39,13 @@ export function ConfirmProvider({ children }) {
               <motion.div initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -12, scale: 0.98 }} transition={{ type: "spring", stiffness: 320, damping: 26 }}
                 onClick={(e) => e.stopPropagation()} data-testid="confirm-dialog"
-                className="w-full max-w-sm bg-white rounded-3xl clara-soft shadow-2xl p-6">
+                className="w-full max-w-sm rounded-[28px] bg-white clara-soft shadow-2xl p-6">
                 <div className="flex items-start gap-3">
                   <span className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${state.danger ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}>
                     <AlertTriangle className="h-[18px] w-[18px]" />
                   </span>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-display font-semibold text-slate-900">{state.title}</h3>
+                    <h3 className="text-[15px] font-semibold text-slate-900">{state.title}</h3>
                     {state.message && <p className="text-sm text-slate-500 mt-1 leading-relaxed">{state.message}</p>}
                   </div>
                   <button onClick={() => close(false)} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400"><X className="h-5 w-5" /></button>
@@ -54,7 +54,7 @@ export function ConfirmProvider({ children }) {
                   <button data-testid="confirm-cancel" onClick={() => close(false)}
                     className="px-4 py-2 text-sm border border-slate-200 rounded-full hover:bg-slate-50 clara-trans">{state.cancelText}</button>
                   <button data-testid="confirm-accept" onClick={() => close(true)}
-                    className={`px-4 py-2 text-sm text-white rounded-full clara-trans ${state.danger ? "bg-rose-600 hover:bg-rose-700" : "bg-slate-900 hover:bg-slate-800"}`}>{state.confirmText}</button>
+                    className={`px-4 py-2 text-sm text-white rounded-full clara-trans ${state.danger ? "bg-[#7380b6] hover:bg-[#5f6ca3]" : "bg-slate-900 hover:bg-slate-800"}`}>{state.confirmText}</button>
                 </div>
               </motion.div>
             </motion.div>

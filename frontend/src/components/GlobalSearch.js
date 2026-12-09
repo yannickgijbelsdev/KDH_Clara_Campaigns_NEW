@@ -89,7 +89,7 @@ export default function GlobalSearch({ open, onClose }) {
             exit={{ opacity: 0, y: -14, scale: 0.98 }} transition={{ type: "spring", stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             data-testid="global-search-modal"
-            className="w-full max-w-xl bg-white rounded-3xl clara-soft shadow-2xl shadow-slate-900/20 overflow-hidden"
+            className="w-full max-w-xl rounded-[28px] bg-white clara-soft shadow-2xl shadow-slate-900/20 overflow-hidden"
           >
             <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
               <Search className="h-5 w-5 text-slate-400 shrink-0" />

@@ -4,7 +4,7 @@ import api, { formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { BearLoader } from "@/components/BearLoader";
+import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
 import { Palette, Camera, Loader2, Globe, Check, Building2 } from "lucide-react";
 
@@ -58,12 +58,12 @@ export function BrandingForm({ onSaved, compact = false }) {
     e.target.value = "";
   };
 
-  if (showLoader) return <BearLoader label="Loading your branding…" />;
+  if (showLoader) return <LoadingSkeleton variant="cards" rows={3} />;
   if (!b) return (
-    <div data-testid="branding-load-error" className="text-center bg-white rounded-3xl clara-soft p-10">
+    <div data-testid="branding-load-error" className="text-center rounded-[28px] bg-white clara-soft p-10">
       <p className="text-sm text-slate-500 mb-4">Couldn't load your branding. Please try again.</p>
       <button onClick={() => { setFailed(false); load(); }}
-        className="inline-flex items-center gap-2 bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors">Retry</button>
+        className="inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors">Retry</button>
     </div>
   );
   const logo = companyLogoUrl(b);
@@ -121,7 +121,7 @@ export function BrandingForm({ onSaved, compact = false }) {
       </div>
 
       <button data-testid="save-branding-btn" onClick={save} disabled={busy}
-        className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full clara-trans disabled:opacity-60">
+        className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full clara-trans disabled:opacity-60">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {compact ? "Save & continue" : "Save branding"}
       </button>
     </div>
@@ -132,8 +132,8 @@ export default function Branding() {
   return (
     <AppLayout title="Company branding" subtitle="Customize how your company appears in every newsletter">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-        className="max-w-2xl bg-white rounded-3xl clara-soft p-6">
-        <h2 className="font-display font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
+        className="max-w-2xl rounded-[28px] bg-white clara-soft p-6">
+        <h2 className="text-[15px] font-semibold text-slate-900 mb-5 flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Palette className="h-[18px] w-[18px]" /></span>
           Brand identity
         </h2>

@@ -48,7 +48,7 @@ export default function ResetPassword() {
             <h1 className="font-display text-2xl font-bold text-slate-900">Password updated</h1>
             <p className="text-sm text-slate-500 mt-1 mb-6">You can now sign in with your new password.</p>
             <button data-testid="goto-login-btn" onClick={() => navigate("/login")}
-              className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-2xl h-12 transition-colors">Go to sign in</button>
+              className="w-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white font-semibold rounded-2xl h-12 transition-colors">Go to sign in</button>
           </div>
         ) : (
           <>
@@ -69,7 +69,7 @@ export default function ResetPassword() {
                   className="w-full h-12 px-4 border border-slate-200 rounded-2xl text-sm outline-none" />
               </div>
               <button data-testid="reset-submit-btn" disabled={loading}
-                className="w-full bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white font-semibold rounded-2xl h-12 transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
+                className="w-full bg-[#7380b6] hover:bg-[#5f6ca3] text-white font-semibold rounded-2xl h-12 transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />} Update password
               </button>
             </form>

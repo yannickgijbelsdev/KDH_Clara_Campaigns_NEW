@@ -5,7 +5,7 @@ import { companyLogoUrl } from "@/pages/Branding";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { BearLoader } from "@/components/BearLoader";
+import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useLoadingGate } from "@/lib/useLoadingGate";
 import {
   Code2, Copy, RefreshCw, ExternalLink, CheckCircle2, AlertTriangle, Loader2, Check,
@@ -17,11 +17,11 @@ const copy = (t) => { navigator.clipboard.writeText(t); toast.success("Copied to
 
 function Card({ icon: Icon, tint, title, desc, children, testid }) {
   return (
-    <div className="bg-white rounded-3xl clara-soft p-6" data-testid={testid}>
+    <div className="rounded-[28px] bg-white clara-soft p-6" data-testid={testid}>
       <div className="flex items-start gap-3 mb-5">
         <span className={`flex h-9 w-9 items-center justify-center rounded-xl shrink-0 ${tint}`}><Icon className="h-[18px] w-[18px]" /></span>
         <div>
-          <h2 className="font-display font-semibold text-slate-900">{title}</h2>
+          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
           {desc && <p className="text-sm text-slate-500 mt-0.5">{desc}</p>}
         </div>
       </div>
@@ -55,7 +55,7 @@ function CategoriesCard() {
         <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-1" />
         <input data-testid="category-name-input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="New category name" className={inp} />
-        <button data-testid="add-category-btn" onClick={add} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full shrink-0"><Plus className="h-4 w-4" /> Add</button>
+        <button data-testid="add-category-btn" onClick={add} className="inline-flex items-center gap-1.5 text-sm px-4 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full shrink-0"><Plus className="h-4 w-4" /> Add</button>
       </div>
       {!cats.length ? (
         <p className="text-sm text-slate-400 py-2">No categories yet. Add your first one above.</p>
@@ -110,16 +110,16 @@ export default function ApiAccess() {
     setS(data); toast.success("New API key generated");
   };
 
-  if (showLoader) return <AppLayout title="API & Subscribe form"><BearLoader label="Loading API access…" /></AppLayout>;
+  if (showLoader) return <AppLayout title="API & Subscribe form"><LoadingSkeleton variant="page" /></AppLayout>;
 
   if (!s) return (
     <AppLayout title="API & Subscribe form">
-      <div data-testid="api-load-error" className="max-w-md mx-auto text-center bg-white rounded-3xl clara-soft p-10 mt-6">
+      <div data-testid="api-load-error" className="max-w-md mx-auto text-center rounded-[28px] bg-white clara-soft p-10 mt-6">
         <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-4"><AlertTriangle className="h-6 w-6" /></span>
-        <h2 className="font-display font-semibold text-slate-900 text-lg mb-1">Couldn't load API access</h2>
+        <h2 className="text-[15px] font-semibold text-slate-900 text-lg mb-1">Couldn't load API access</h2>
         <p className="text-sm text-slate-500 mb-6">Something went wrong loading this page. Please try again.</p>
         <button data-testid="api-load-retry" onClick={() => { setFailed(false); load(); }}
-          className="inline-flex items-center gap-2 bg-[#5F6CA6] hover:bg-[#6E7BB6] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors">
+          className="inline-flex items-center gap-2 bg-[#7380b6] hover:bg-[#5f6ca3] text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors">
           <RefreshCw className="h-4 w-4" /> Retry
         </button>
       </div>
@@ -199,7 +199,7 @@ export default function ApiAccess() {
               </label>
 
               <div className="border-t border-slate-100 pt-4 mt-1">
-                <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-3">Field labels</div>
+                <div className="text-[12px] font-semibold text-slate-500 mb-3">Field labels</div>
                 <div className="grid grid-cols-2 gap-3">
                   {[["label_first_name", "First name label"], ["label_last_name", "Last name label"],
                     ["label_email", "Email label"], ["label_city", "City label"]].map(([k, ph]) => (
@@ -222,7 +222,7 @@ export default function ApiAccess() {
               </div>
 
               <button data-testid="save-subscribe-settings-btn" onClick={save} disabled={busy}
-                className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full disabled:opacity-60">
+                className="inline-flex items-center gap-2 text-sm px-5 py-2.5 bg-[#7380b6] hover:bg-[#5f6ca3] text-white rounded-full disabled:opacity-60">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save form
               </button>
             </div>
@@ -267,9 +267,9 @@ Content-Type: application/json
         {/* Live preview */}
         <div className="xl:col-span-1">
           <div className="sticky top-24">
-            <div className="text-xs uppercase tracking-wider text-slate-400 font-medium mb-3">Live preview</div>
+            <div className="text-[12px] font-semibold text-slate-500 mb-3">Live preview</div>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-              data-testid="form-preview" className="light-scope bg-white rounded-3xl clara-soft overflow-hidden">
+              data-testid="form-preview" className="light-scope rounded-[28px] bg-white clara-soft overflow-hidden">
               <div className="h-2" style={{ background: primary }} />
               <div className="p-6 text-center">
                 {logo && <img src={logo} alt="" className="h-12 mx-auto object-contain mb-4" />}
