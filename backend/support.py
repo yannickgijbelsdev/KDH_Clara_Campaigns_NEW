@@ -10,7 +10,7 @@ from typing import Optional
 
 import httpx
 from bson import ObjectId
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, Request
 from pydantic import BaseModel, Field
 
 import auth as A
@@ -237,7 +237,8 @@ async def get_file(ticket_id: str, attachment_id: str, user=Depends(A.get_curren
 @noxdock_router.get("/status")
 async def nx_status(user=Depends(A.get_current_user)):
     url, _ = NX.config()
-    return {"enabled": NX.enabled(), "widget_url": f"{url}/widget" if NX.enabled() else None}
+    return {"enabled": NX.enabled(), "widget_url": f"{url}/widget" if NX.enabled() else None,
+            "linked": bool(NX.enabled() and user.get("noxdock_linked"))}
 
 
 @noxdock_router.get("/widget-token")
@@ -298,3 +299,96 @@ async def nx_end_if_revoked(user: dict) -> bool:
         await db.companies.update_one({"_id": ObjectId(wid)}, {"$pull": {"member_ids": user["id"]}, "$unset": {f"member_roles.{user['id']}": ""}})
     await db.users.update_one({"_id": ObjectId(user["id"])}, {"$inc": {"token_version": 1}, "$unset": {"noxdock_grant": "", "noxdock_company": ""}})
     return True
+
+
+# ── Your Noxdock account in Campaigns: the same status (and focus) as in Clara, VDC and Noxdock ──────
+STATUSES = ("online", "away", "focus", "dnd")
+
+
+def _presence(user: dict) -> dict:
+    from datetime import datetime, timezone
+    p = user.get("presence") or {}
+    status = p.get("status") if p.get("status") in STATUSES else "online"
+    until = p.get("focus_until")
+    if status == "focus" and until and until <= datetime.now(timezone.utc).isoformat():
+        status, until = "online", None
+    return {"linked": bool(NX.enabled() and user.get("noxdock_linked")), "status": status, "since": p.get("since"),
+            "focus": {"until": until if status == "focus" else None, "since": p.get("since")}}
+
+
+async def _set_presence(uid: str, status: str, focus_until: Optional[str]):
+    from datetime import datetime, timezone
+    cur = (await db.users.find_one({"_id": ObjectId(uid)}, {"presence": 1}) or {}).get("presence") or {}
+    since = cur.get("since") if cur.get("status") == status else datetime.now(timezone.utc).isoformat()
+    await db.users.update_one({"_id": ObjectId(uid)}, {"$set": {"presence": {"status": status, "since": since,
+                                                                            "focus_until": focus_until if status == "focus" else None}}})
+
+
+class PresenceIn(BaseModel):
+    status: str
+    focus_minutes: Optional[int] = Field(default=None, ge=5, le=24 * 60)
+
+
+@noxdock_router.get("/presence")
+async def nx_presence(user=Depends(A.get_current_user)):
+    return _presence(user)
+
+
+@noxdock_router.put("/presence")
+async def nx_set_presence(body: PresenceIn, user=Depends(A.get_current_user)):
+    from datetime import datetime, timedelta, timezone
+    if not (NX.enabled() and user.get("noxdock_linked")):
+        raise HTTPException(status_code=404, detail="Statuses are for Koodh Support accounts linked in Noxdock")
+    if body.status not in STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown status")
+    until = (datetime.now(timezone.utc) + timedelta(minutes=body.focus_minutes)).isoformat() if body.status == "focus" and body.focus_minutes else None
+    await _set_presence(user["id"], body.status, until)
+    NX.report_status_later(user.get("email", ""), body.status, until)
+    return _presence(await db.users.find_one({"_id": ObjectId(user["id"])}) or {})
+
+
+@noxdock_router.post("/sync")
+async def nx_sync(request: Request):
+    """Noxdock sends the colleagues linked to a Campaigns account and their status. HMAC-signed with NOXDOCK_SECRET."""
+    import json as _json
+    import re as _re
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Noxdock is not set up")
+    body = await request.body()
+    if len(body) > 200_000 or not NX.verify_from_noxdock(request.headers.get("authorization", ""), "POST", request.url.path, body):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+    try:
+        data = _json.loads(body or b"{}")
+        rows = list(data.get("staff") or [])[:500]
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="Bad body")
+    seen, applied = set(), 0
+    for row in rows:
+        email = str(row.get("email") or "").strip().lower()
+        if not email or len(email) > 254:
+            continue
+        u = await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "is_noxdock_support": {"$ne": True}}, {"_id": 1})
+        if not u:
+            continue
+        if not row.get("linked"):
+            await db.users.update_one({"_id": u["_id"]}, {"$unset": {"noxdock_linked": ""}})
+            continue
+        seen.add(u["_id"])
+        await db.users.update_one({"_id": u["_id"]}, {"$set": {"noxdock_linked": True}})
+        if row.get("status") in STATUSES:
+            await _set_presence(str(u["_id"]), row["status"], row.get("focus_until"))
+        applied += 1
+    if data.get("full"):
+        await db.users.update_many({"noxdock_linked": True, "_id": {"$nin": list(seen)}}, {"$unset": {"noxdock_linked": ""}})
+    return {"ok": True, "applied": applied}
+
+
+@noxdock_router.get("/queue")
+async def nx_queue(user=Depends(A.get_current_user)):
+    """The Koodh Support Queue bar, from Noxdock, for an account linked to a colleague."""
+    if not (NX.enabled() and user.get("noxdock_linked")):
+        return {"linked": False}
+    try:
+        return await NX.signed("POST", "/api/integrations/queue", {"email": user.get("email", "")}, timeout=8)
+    except Exception:  # noqa: BLE001
+        return {"linked": True, "unreachable": True}

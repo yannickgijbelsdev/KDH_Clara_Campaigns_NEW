@@ -18,6 +18,12 @@ def test_every_preview_iframe_is_sandboxed():
             m = re.search(r'sandbox="([^"]*)"', tag)
             assert m, f"{f.name}: iframe without sandbox"
             flags = m.group(1).split()
+            if 'data-testid="support-live-frame"' in tag:
+                # Koodh Support's live chat/call widget: Noxdock's own app on its own domain (noxdock.com), not
+                # customer HTML. It needs scripts; "same-origin" there is Noxdock's origin, never Campaigns'.
+                assert set(flags) <= {"allow-scripts", "allow-same-origin", "allow-forms", "allow-popups"}, f"{f.name}: widget sandbox too wide"
+                assert "allow-top-navigation" not in tag
+                continue
             # sandbox="" runs no scripts at all; never scripts plus same-origin.
             assert "allow-scripts" not in flags, f"{f.name}: sandbox allows scripts"
             assert "allow-same-origin" not in flags, f"{f.name}: sandbox allows same origin"

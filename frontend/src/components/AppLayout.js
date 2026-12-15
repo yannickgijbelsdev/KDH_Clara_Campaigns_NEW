@@ -1,5 +1,5 @@
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { Fragment, useEffect, useState, useId } from "react";
+import { Fragment, useCallback, useEffect, useState, useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatApiErrorDetail, API, BG } from "@/lib/api";
@@ -7,6 +7,10 @@ import GlobalSearch from "@/components/GlobalSearch";
 import Onboarding from "@/components/Onboarding";
 import McpChatHead from "@/components/McpChatHead";
 import SupportCenter, { HelpButton } from "@/components/SupportCenter";
+import FocusSetup from "@/components/FocusSetup";
+import KoodhQueueBar from "@/components/KoodhQueueBar";
+import { StatusSection, shownStatus } from "@/components/KoodhStatus";
+import { onOpenFocus, openFocus, setPresence, useKoodhPresence } from "@/lib/koodhPresence";
 import Tour from "@/components/Tour";
 import { useSendingHead } from "@/components/SendingHead";
 import { ProgressOverlay } from "@/components/ProgressOverlay";
@@ -236,18 +240,30 @@ function Dock() {
   const cycleTheme = () => setMode(mode === "auto" ? "light" : mode === "light" ? "dark" : "auto");
   const ThemeIcon = mode === "auto" ? CircleHalfTilt : mode === "light" ? Sun : Moon;
   const next = nextChange();
+  const presence = useKoodhPresence();
+  const linked = !!presence?.linked;
+  const shown = linked ? shownStatus(presence.status) : null;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pick = (status) => setPresence({ status }).catch((e) => toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not change your status"));
 
   return (
     <div className="fixed bottom-6 right-6 z-[60] clara-dock-in flex flex-col items-center gap-3" data-testid="profile-dock">
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button type="button" data-testid="user-menu-btn" aria-label={user?.name ? `Profile: ${user.name}` : "Profile"}
             className="relative w-14 h-14 rounded-full border-4 border-white bg-slate-900 text-white text-[15px] font-semibold flex items-center justify-center shadow-[0_18px_40px_rgba(15,23,42,0.22)] transition-transform hover:scale-105 active:scale-95 clara-dock-avatar">
             <Avatar user={user} />
-            <span className="absolute right-[-3px] bottom-[-3px] w-3.5 h-3.5 rounded-full bg-emerald-500 ring-[3px] ring-white clara-presence-ring" data-testid="presence-dot" />
+            <span className={`absolute right-[-3px] bottom-[-3px] w-3.5 h-3.5 rounded-full ${shown ? shown.dot : "bg-emerald-500"} ring-[3px] ring-white clara-presence-ring`} data-testid="presence-dot" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={12} className="w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+          {linked && (
+            <>
+              <StatusSection status={presence.status} focus={presence.focus} onPick={pick} note="Also in Clara, VDC and Noxdock"
+                onFocus={() => { setMenuOpen(false); setTimeout(openFocus, 80); }} />
+              <DropdownMenuSeparator className="bg-slate-100" />
+            </>
+          )}
           <div className="px-3 py-2.5 flex items-center gap-3">
             <span className="w-10 h-10 rounded-full bg-slate-900 text-white font-semibold flex items-center justify-center overflow-hidden shrink-0 clara-dock-avatar border-0">
               <Avatar user={user} />
@@ -530,8 +546,26 @@ export default function AppLayout({ children, title, subtitle, actions, wide }) 
       <SupportCenter />
       <Tour />
       <Dock />
+      <KoodhSupportLayer />
     </div>
     </TooltipProvider>
+  );
+}
+
+/* Koodh Support accounts (linked in Noxdock): focus mode and the Koodh Support Queue bar, the same as in Clara. */
+function KoodhSupportLayer() {
+  const { user } = useAuth();
+  const presence = useKoodhPresence();
+  const [open, setOpen] = useState(false);
+  useEffect(() => onOpenFocus(() => setOpen(true)), []);
+  const loadBar = useCallback(() => api.get("/noxdock/queue").then(({ data }) => data), []);
+  if (!presence?.linked) return null;
+  return (
+    <>
+      <FocusSetup open={open} onClose={() => setOpen(false)} status={presence.status} focus={presence.focus} name={user?.name}
+        onStart={(s) => setPresence({ status: "focus", focus_minutes: s.focus_minutes })} onStop={() => setPresence({ status: "online" })} />
+      <KoodhQueueBar load={loadBar} open={(path, base) => window.open(`${(base || "https://noxdock.com").replace(/\/$/, "")}${path}`, "noxdock", "noopener")} />
+    </>
   );
 }
 

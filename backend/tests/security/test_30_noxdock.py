@@ -90,3 +90,33 @@ def test_support_account_has_no_password_login(client, db, nx):
     asyncio.run(db.users.update_one({"_id": user["_id"]}, {"$set": {"email": "agent@example.com", "password_hash": A.hash_password("Known-Passw0rd!")}}))
     r = client.post("/api/auth/login", json={"email": "agent@example.com", "password": "Known-Passw0rd!"}, headers={"Origin": FRONT})
     assert r.status_code == 401
+
+
+def _from_noxdock(client, payload, secret=SECRET):
+    import hashlib
+    import hmac
+    import json as _json
+    body = _json.dumps(payload).encode()
+    ts = int(time.time())
+    msg = f"{ts}\nPOST\n/api/noxdock/sync\n{hashlib.sha256(body).hexdigest()}".encode()
+    sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
+    return client.post("/api/noxdock/sync", content=body, headers={"Authorization": f"Noxdock noxdock:{ts}:{sig}", "Content-Type": "application/json"})
+
+
+def test_status_follows_the_noxdock_account(client, db, make_user, login, nx, monkeypatch):
+    email, pw, secret = make_user()
+    login(email, pw, secret)
+    assert client.get("/api/noxdock/presence").json()["linked"] is False
+    assert client.put("/api/noxdock/presence", json={"status": "dnd"}, headers={"Origin": FRONT}).status_code == 404
+    row = {"email": email.upper(), "linked": True, "status": "focus", "focus_until": "2099-01-01T10:00:00+00:00"}
+    assert _from_noxdock(client, {"staff": [row]}, secret="bad").status_code == 401
+    assert _from_noxdock(client, {"staff": [row]}).json()["applied"] == 1
+    p = client.get("/api/noxdock/presence").json()
+    assert p["linked"] is True and p["status"] == "focus" and p["focus"]["until"].startswith("2099")
+    reported = []
+    monkeypatch.setattr(NX, "report_status_later", lambda e, s, u=None: reported.append((e, s)))
+    assert client.put("/api/noxdock/presence", json={"status": "away"}, headers={"Origin": FRONT}).json()["status"] == "away"
+    assert reported == [(email, "away")]
+    assert client.get("/api/noxdock/status").json()["linked"] is True
+    _from_noxdock(client, {"full": True, "staff": []})
+    assert client.get("/api/noxdock/presence").json()["linked"] is False

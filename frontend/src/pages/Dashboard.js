@@ -7,7 +7,8 @@ import AppLayout from "@/components/AppLayout";
 import LoadingSkeleton, { Bone } from "@/components/LoadingSkeleton";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { SkyIcon, SkyAmbience } from "@/components/SkyScene";
+import { FocusAmbience, FocusIcon, SkyAmbience, SkyIcon } from "@/components/SkyScene";
+import { openFocus, setPresence, useKoodhPresence } from "@/lib/koodhPresence";
 import { ChartTooltip, LegendChips, Gradient, RateRing, Sparkline, SERIES, AXIS_TICK, GRID, shortDate } from "@/components/charts";
 import { ChevronRight, Search } from "lucide-react";
 import ScheduledCountdown from "@/components/ScheduledCountdown";
@@ -72,6 +73,8 @@ export default function Dashboard() {
   const hour = now.getHours();
   const greeting = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const firstName = user?.name?.split(" ")[0] || "";
+  const presence = useKoodhPresence();
+  const focusing = !!presence?.linked && presence.status === "focus";
 
   const attention = useMemo(() => {
     const drafts = campaigns.filter((c) => c.status === "draft").length;
@@ -98,11 +101,27 @@ export default function Dashboard() {
       <div className="flex flex-col gap-8 pt-6">
         <motion.header {...rise(0)} className="relative flex flex-wrap items-end gap-5 px-1">
           {/* Sky behind the greeting, as in Clara: sun rays, stars, shooting stars and birds by time of day */}
-          <SkyAmbience now={now} className="-inset-x-6 -top-6 -bottom-2" />
+          {focusing ? <FocusAmbience className="-inset-x-6 -top-6 -bottom-2" /> : <SkyAmbience now={now} className="-inset-x-6 -top-6 -bottom-2" />}
           <div className="relative min-w-0">
-            <h1 className="text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
-              <SkyIcon now={now} />{greeting}{firstName ? `, ${firstName}` : ""}
-            </h1>
+            {focusing ? (
+              <h1 className="text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="focus-greeting">
+                <FocusIcon />Keep focusing{firstName ? `, ${firstName}` : ""}
+              </h1>
+            ) : (
+              <h1 className="text-[34px] sm:text-[40px] leading-tight font-bold tracking-tight text-slate-900" data-testid="dashboard-greeting">
+                <SkyIcon now={now} />{greeting}{firstName ? `, ${firstName}` : ""}
+              </h1>
+            )}
+            {focusing && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="focus-bar">
+                <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-violet-50 text-violet-700 text-[12px] font-medium">
+                  <span className="relative w-1.5 h-1.5 rounded-full bg-violet-500"><span className="absolute inset-0 rounded-full bg-violet-500 clara-ping" /></span>
+                  Focus mode{presence.focus?.since ? ` since ${new Date(presence.focus.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}{presence.focus?.until ? ` · until ${new Date(presence.focus.until).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}
+                </span>
+                <button type="button" onClick={openFocus} className="h-7 px-3 rounded-full text-[12px] font-medium text-slate-600 hover:bg-slate-100">Change</button>
+                <button type="button" onClick={() => setPresence({ status: "online" })} className="h-7 px-3 rounded-full text-[12px] font-medium bg-violet-500 hover:bg-violet-600 text-white" data-testid="focus-off">Turn off focus</button>
+              </div>
+            )}
             <p className="mt-1 text-[15px] text-slate-500" data-testid="dashboard-clock">
               {now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · {now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
             </p>
