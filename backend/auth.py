@@ -143,6 +143,11 @@ async def get_current_user(request: Request) -> dict:
         if int(payload.get("tv", -1)) != int(user.get("token_version", 0) or 0):
             raise HTTPException(status_code=401, detail="Session expired")
         user["id"] = str(user.pop("_id"))
+        if user.get("is_noxdock_support"):
+            # A Koodh Support agent from a Noxdock ticket: only while Noxdock says the rights are active
+            from support import nx_end_if_revoked
+            if await nx_end_if_revoked(user):
+                raise HTTPException(status_code=401, detail="Your Koodh Support rights here have ended")
         user.pop("password_hash", None)
         user.pop("totp_secret", None)
         user.pop("backup_codes", None)

@@ -18,6 +18,7 @@ import api, { formatApiErrorDetail, BG, pollWhileVisible } from "@/lib/api";
 const STATUS = {
   open: { label: "Open", cls: "bg-sky-100 text-sky-700" },
   searching: { label: "Looking into it", cls: "bg-amber-100 text-amber-800" },
+  waiting: { label: "Waiting for you", cls: "bg-violet-100 text-violet-700" },
   solved: { label: "Solved", cls: "bg-emerald-100 text-emerald-700" },
   closed: { label: "Closed", cls: "bg-slate-100 text-slate-600" },
 };
@@ -133,7 +134,7 @@ function Skeleton() {
   );
 }
 
-function Home({ onNew, onOpen, onTour, status }) {
+function Home({ onNew, onOpen, onTour, onLive, status }) {
   const [tickets, setTickets] = useState(null);
   useEffect(() => {
     api.get("/support/tickets").then(({ data }) => setTickets(data.tickets || [])).catch(() => setTickets([]));
@@ -148,6 +149,16 @@ function Home({ onNew, onOpen, onTour, status }) {
         </span>
         <ChevronRight className="w-5 h-5 opacity-80" />
       </button>
+      {status?.live && (
+        <button type="button" onClick={onLive} data-testid="support-live"
+          className="mt-3 w-full rounded-2xl border border-slate-200 px-4 py-3 text-left flex items-center gap-3 hover:bg-slate-50">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-slate-900">Chat or call Koodh Support</span>
+            <span className="block text-[11px] text-slate-500">Talk to someone now, right here in the browser</span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+      )}
       <button type="button" onClick={onTour} data-testid="support-tour"
         className="mt-3 w-full rounded-2xl border border-slate-200 px-4 py-3 text-left flex items-center gap-3 hover:bg-slate-50">
         <span className="min-w-0 flex-1">
@@ -372,6 +383,41 @@ function TicketView({ id, onBack }) {
 }
 
 /** The Help button in the top bar, with a dot when Koodh Support answered. */
+// Live chat and calls happen in Noxdock's widget; this page only hands it a short-lived token for the signed-in person
+function LiveSupport({ onBack }) {
+  const { activeCompany } = useAuth();
+  const frame = useRef(null);
+  const [src, setSrc] = useState(null);
+  const [origin, setOrigin] = useState("");
+  const [failed, setFailed] = useState(false);
+  const fetchToken = useCallback(async () => {
+    const [st, tk] = await Promise.all([
+      api.get("/noxdock/status"),
+      api.get("/noxdock/widget-token", { params: { workspace_id: activeCompany || undefined, page_url: window.location.href } }),
+    ]);
+    return { url: st.data.widget_url, token: tk.data.token };
+  }, [activeCompany]);
+  useEffect(() => {
+    fetchToken().then(({ url, token }) => { setOrigin(new URL(url).origin); setSrc(`${url}#token=${encodeURIComponent(token)}`); }).catch(() => setFailed(true));
+  }, [fetchToken]);
+  useEffect(() => {
+    const onMsg = (e) => {
+      if (!origin || e.origin !== origin || e.data?.type !== "noxdock:need-token") return;
+      fetchToken().then(({ token }) => frame.current?.contentWindow?.postMessage({ type: "noxdock:token", token }, origin)).catch(() => {});
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [origin, fetchToken]);
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="px-6 pt-3 pb-1"><button type="button" onClick={onBack} className="text-[13px] text-slate-500 hover:text-slate-900">← Back</button></div>
+      {failed ? <p className="px-6 py-4 text-sm text-slate-500">Live support is not reachable right now. Report the problem instead — we answer as soon as possible.</p>
+        : !src ? <div className="px-6 py-4"><Skeleton /></div>
+          : <iframe ref={frame} title="Koodh Support" src={src} allow="microphone; autoplay" className="flex-1 w-full border-0" data-testid="support-live-frame" />}
+    </div>
+  );
+}
+
 export function HelpButton() {
   const [unread, setUnread] = useState(0);
   useEffect(() => {
@@ -458,9 +504,10 @@ export default function SupportCenter() {
               <button type="button" onClick={() => setOpen(false)} aria-label="Close"
                 className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
-            {view.name === "home" && <Home status={status} onTour={tour} onNew={() => setView({ name: "new" })} onOpen={(id) => setView({ name: "ticket", id })} />}
+            {view.name === "home" && <Home status={status} onTour={tour} onLive={() => setView({ name: "live" })} onNew={() => setView({ name: "new" })} onOpen={(id) => setView({ name: "ticket", id })} />}
             {view.name === "new" && <NewTicket recorder={recorder} onRecord={record} onBack={() => setView({ name: "home" })} onDone={(id) => setView({ name: "ticket", id })} />}
             {view.name === "ticket" && <TicketView id={view.id} onBack={() => setView({ name: "home" })} />}
+            {view.name === "live" && <LiveSupport onBack={() => setView({ name: "home" })} />}
           </motion.aside>
         </>
       )}

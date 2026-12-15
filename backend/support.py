@@ -32,6 +32,10 @@ def enabled() -> bool:
     return bool(key) and url.startswith(("https://", "http://localhost", "http://127.0.0.1"))
 
 
+# Noxdock routes (live chat/call widget, support rights) — see the bottom of this file
+noxdock_router = APIRouter(prefix="/noxdock", tags=["Noxdock"])
+
+
 MAX_RECORDING = 50 * 1024 * 1024
 MAX_IMAGE = 5 * 1024 * 1024
 MAX_UPLOAD_BODY = MAX_RECORDING + 1024 * 1024  # what server.py lets through for uploads to this route
@@ -80,6 +84,33 @@ async def _workspace_name(user: dict, workspace_id: Optional[str]) -> str:
     return ""
 
 
+# ── Noxdock: when NOXDOCK_URL/NOXDOCK_SECRET are set, Koodh Support runs there ─────────────
+import noxdock as NX  # noqa: E402
+
+_NX_STATUS = {"open": "open", "in_progress": "searching", "waiting": "searching", "solved": "solved", "closed": "closed"}
+
+
+def _nx_ticket(t: dict) -> dict:
+    """A Noxdock ticket in the shape the Help panel knows (the same as Clara's old bridge)."""
+    out = {"id": t["id"], "subject": t.get("subject"), "status": _NX_STATUS.get(t.get("status"), t.get("status")),
+           "created_at": t.get("created_at"), "updated_at": t.get("updated_at"), "has_unread_user": bool(t.get("unread")),
+           "assigned_to_name": t.get("agent")}
+    if "messages" in t:
+        out["messages"] = [{"id": m["id"], "sender_name": m.get("by_name", ""), "sender_role": "user" if m["by_kind"] == "customer" else "admin",
+                            "text": m.get("text", ""), "created_at": m.get("at"),
+                            "attachments": [{"id": a["id"], "filename": a.get("name"), "content_type": a.get("type"), "size": a.get("size"),
+                                             "is_recording": str(a.get("type", "")).startswith("video/")} for a in m.get("attachments") or [] if a.get("id")]}
+                           for m in t["messages"]]
+    return out
+
+
+async def _nx_workspace(user: dict, workspace_id: Optional[str]) -> Optional[dict]:
+    if not workspace_id or not ObjectId.is_valid(workspace_id):
+        return None
+    name = await _workspace_name(user, workspace_id)
+    return {"id": workspace_id, "name": name} if name else None
+
+
 class TicketIn(BaseModel):
     subject: str = Field(min_length=3, max_length=200)
     description: str = Field(min_length=3, max_length=10000)
@@ -95,6 +126,12 @@ class ReplyIn(BaseModel):
 
 @support_router.get("/status")
 async def support_status(user=Depends(A.get_current_user)):
+    if NX.enabled():
+        try:
+            res = await NX.as_customer(user, None, "GET", "/tickets", timeout=8)
+            return {"enabled": True, "unread": sum(1 for t in res.get("tickets", []) if t.get("unread")), "email": FALLBACK_EMAIL, "live": True}
+        except HTTPException:
+            return {"enabled": True, "unread": 0, "email": FALLBACK_EMAIL, "unreachable": True, "live": True}
     if not enabled():
         return {"enabled": False, "unread": 0, "email": FALLBACK_EMAIL}
     try:
@@ -106,11 +143,23 @@ async def support_status(user=Depends(A.get_current_user)):
 
 @support_router.get("/tickets")
 async def my_tickets(user=Depends(A.get_current_user)):
+    if NX.enabled():
+        res = await NX.as_customer(user, None, "GET", "/tickets")
+        rows = [_nx_ticket(t) for t in res.get("tickets", [])]
+        return {"tickets": rows, "unread": sum(1 for t in rows if t["has_unread_user"])}
     return await _clara("GET", "/tickets", params={"user": user["id"]})
 
 
 @support_router.post("/tickets")
 async def open_ticket(data: TicketIn, user=Depends(A.get_current_user)):
+    if NX.enabled():
+        await SEC.enforce_limit(f"support-new:{user['id']}", 10, 3600, "You opened a lot of tickets just now. Add to an existing one, or try again later.")
+        env = {k: str(v)[:300] for k, v in (data.environment or {}).items() if k in ("browser", "screen", "language", "timezone", "theme", "app")}
+        text = data.description.strip() + (f"\n\nTried: {data.steps_tried.strip()}" if data.steps_tried.strip() else "")
+        t = await NX.as_customer(user, await _nx_workspace(user, data.workspace_id), "POST", "/tickets",
+                                 json_body={"subject": data.subject.strip(), "text": text, "page_url": SEC.safe_http_url(data.page_url) or "",
+                                            "diagnostics": {"environment": env} if env else {}})
+        return _nx_ticket(t)
     await SEC.enforce_limit(f"support-new:{user['id']}", 10, 3600, "You opened a lot of tickets just now. Add to an existing one, or try again later.")
     env = {k: str(v)[:300] for k, v in (data.environment or {}).items() if k in ("browser", "screen", "language", "timezone", "theme", "app")}
     body = {"user": _who(user), "subject": data.subject.strip(), "description": data.description.strip(),
@@ -122,6 +171,9 @@ async def open_ticket(data: TicketIn, user=Depends(A.get_current_user)):
 
 @support_router.get("/tickets/{ticket_id}")
 async def my_ticket(ticket_id: str, user=Depends(A.get_current_user)):
+    if NX.enabled():
+        _check_id(ticket_id)
+        return _nx_ticket(await NX.as_customer(user, None, "GET", f"/tickets/{ticket_id}"))
     if not ticket_id.replace("-", "").isalnum() or len(ticket_id) > 40:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return await _clara("GET", f"/tickets/{ticket_id}", params={"user": user["id"]})
@@ -129,6 +181,11 @@ async def my_ticket(ticket_id: str, user=Depends(A.get_current_user)):
 
 @support_router.post("/tickets/{ticket_id}/messages")
 async def reply(ticket_id: str, data: ReplyIn, user=Depends(A.get_current_user)):
+    if NX.enabled():
+        _check_id(ticket_id)
+        await SEC.enforce_limit(f"support-reply:{user['id']}", 60, 3600, "Too many messages in a short time. Try again later.")
+        await NX.as_customer(user, None, "POST", f"/tickets/{ticket_id}/messages", json_body={"text": data.text.strip()})
+        return _nx_ticket(await NX.as_customer(user, None, "GET", f"/tickets/{ticket_id}"))
     if not ticket_id.replace("-", "").isalnum() or len(ticket_id) > 40:
         raise HTTPException(status_code=404, detail="Ticket not found")
     await SEC.enforce_limit(f"support-reply:{user['id']}", 60, 3600, "Too many messages in a short time. Try again later.")
@@ -150,6 +207,11 @@ async def add_file(ticket_id: str, file: UploadFile = File(...), kind: str = For
     if not data or len(data) > limit:
         raise HTTPException(status_code=400, detail=f"That file is too large (max {limit // 1048576} MB).")
     name = "recording" if recording else "image"
+    if NX.enabled():
+        f = await NX.as_customer(user, None, "POST", "/files", files={"file": (name, data, content_type)}, timeout=120)
+        await NX.as_customer(user, None, "POST", f"/tickets/{ticket_id}/messages",
+                             json_body={"text": text.strip()[:2000] or ("Screen recording" if recording else "Image"), "attachments": [{"id": f["id"]}]})
+        return _nx_ticket(await NX.as_customer(user, None, "GET", f"/tickets/{ticket_id}"))
     return await _clara("POST", f"/tickets/{ticket_id}/files", params={"user": user["id"]},
                         data={"kind": "recording" if recording else "image", "text": text.strip()[:2000]},
                         files={"file": (name, data, content_type)})
@@ -159,10 +221,80 @@ async def add_file(ticket_id: str, file: UploadFile = File(...), kind: str = For
 async def get_file(ticket_id: str, attachment_id: str, user=Depends(A.get_current_user)):
     _check_id(ticket_id)
     _check_id(attachment_id, "File")
-    r = await _clara("GET", f"/tickets/{ticket_id}/files/{attachment_id}", params={"user": user["id"]}, raw=True, max_bytes=MAX_UPLOAD_BODY)
+    if NX.enabled():
+        r = await NX.as_customer(user, None, "GET", f"/files/{attachment_id}", raw=True)
+    else:
+        r = await _clara("GET", f"/tickets/{ticket_id}/files/{attachment_id}", params={"user": user["id"]}, raw=True, max_bytes=MAX_UPLOAD_BODY)
     ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
     if ctype not in VIDEO_TYPES + IMAGE_TYPES:
         raise HTTPException(status_code=404, detail="File not found")
     return Response(content=r.content, media_type=ctype,
                     headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
                              "Content-Disposition": "inline"})
+
+
+# ── Noxdock: widget token and support rights ───────────────────────────────
+@noxdock_router.get("/status")
+async def nx_status(user=Depends(A.get_current_user)):
+    url, _ = NX.config()
+    return {"enabled": NX.enabled(), "widget_url": f"{url}/widget" if NX.enabled() else None}
+
+
+@noxdock_router.get("/widget-token")
+async def nx_widget_token(workspace_id: Optional[str] = None, page_url: str = "", user=Depends(A.get_current_user)):
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Koodh Support via Noxdock is not set up")
+    return {"token": NX.customer_token(user, await _nx_workspace(user, workspace_id), page_url), "expires_in": NX.TOKEN_MINUTES * 60}
+
+
+def support_email(staff_email: str) -> str:
+    import hashlib
+    return f"koodh-support-{hashlib.sha256(staff_email.lower().encode()).hexdigest()[:10]}@noxdock.invalid"
+
+
+@noxdock_router.get("/sso")
+async def nx_sso(token: str):
+    """A Koodh Support agent arrives from a Noxdock ticket: a separate "<name> (Koodh Support)" account,
+    manager in that one workspace, only while Noxdock says the grant is active."""
+    import secrets
+    from datetime import datetime, timezone
+    from fastapi.responses import RedirectResponse
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Koodh Support via Noxdock is not set up")
+    claims = NX.read_sso(token)
+    grant_id = str(claims["grant_id"])
+    if not await NX.grant_active(grant_id, force=True):
+        raise HTTPException(status_code=403, detail="These support rights have ended — the ticket is closed or the rights were taken away")
+    staff = claims.get("staff") or {}
+    wid = str((claims.get("tenant") or {}).get("id") or "")
+    company = await db.companies.find_one({"_id": ObjectId(wid)}) if ObjectId.is_valid(wid) else None
+    if not company:
+        raise HTTPException(status_code=404, detail="This ticket is not about a Clara Campaigns workspace")
+    email = support_email(str(staff.get("email", "")))
+    name = f"{staff.get('name') or 'Koodh Support'} (Koodh Support)"
+    user = await db.users.find_one({"email": email})
+    if not user:
+        res = await db.users.insert_one({"email": email, "name": name, "role": "user", "is_noxdock_support": True,
+                                         "password_hash": A.hash_password(secrets.token_urlsafe(32)), "token_version": 0,
+                                         "created_at": datetime.now(timezone.utc).isoformat()})
+        user = await db.users.find_one({"_id": res.inserted_id})
+    uid = str(user["_id"])
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"name": name, "noxdock_grant": grant_id, "noxdock_company": wid}})
+    await db.companies.update_one({"_id": company["_id"]}, {"$addToSet": {"member_ids": uid}, "$set": {f"member_roles.{uid}": "manager"}})
+    await NX.report(grant_id, "signed_in", f"workspace {company.get('name', '')}")
+    import server as S
+    resp = RedirectResponse(url="/", status_code=303)
+    await S._issue_session(user, resp)
+    return resp
+
+
+async def nx_end_if_revoked(user: dict) -> bool:
+    """For every request of a Koodh Support account: are its rights still valid? If not, clean up."""
+    grant = user.get("noxdock_grant")
+    if grant and await NX.grant_active(grant):
+        return False
+    wid = user.get("noxdock_company")
+    if wid and ObjectId.is_valid(wid):
+        await db.companies.update_one({"_id": ObjectId(wid)}, {"$pull": {"member_ids": user["id"]}, "$unset": {f"member_roles.{user['id']}": ""}})
+    await db.users.update_one({"_id": ObjectId(user["id"])}, {"$inc": {"token_version": 1}, "$unset": {"noxdock_grant": "", "noxdock_company": ""}})
+    return True

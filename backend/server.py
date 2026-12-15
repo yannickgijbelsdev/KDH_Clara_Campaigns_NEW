@@ -248,7 +248,7 @@ async def login(data: LoginInput, request: Request):
         raise HTTPException(status_code=429, detail="Too many attempts. Try again in 15 minutes.")
 
     user = await db.users.find_one({"email": email})
-    if not user or not A.verify_password(data.password, user["password_hash"]):
+    if not user or user.get("is_noxdock_support") or not A.verify_password(data.password, user["password_hash"]):
         await SEC.add_hit(acct_key, LOGIN_WINDOW)
         await SEC.add_hit(ip_key, LOGIN_WINDOW)
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -2121,8 +2121,9 @@ api.include_router(mcp_router)
 from qr_tracking import qr_router  # noqa: E402
 api.include_router(qr_router)
 # Help → Koodh Support: tickets go to Clara's support queue.
-from support import support_router  # noqa: E402
+from support import support_router, noxdock_router  # noqa: E402
 api.include_router(support_router)
+api.include_router(noxdock_router)
 app.include_router(api)
 
 app.add_middleware(
