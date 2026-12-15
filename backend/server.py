@@ -314,6 +314,9 @@ async def change_password(data: PasswordChangeInput, response: Response, user=De
 
 @api.post("/auth/avatar")
 async def upload_avatar(file: UploadFile = File(...), user=Depends(A.get_current_user)):
+    import noxdock as NX
+    if user.get("noxdock_linked") and NX.enabled():
+        raise HTTPException(status_code=409, detail="Your photo is managed in Noxdock (profile menu → Profile photo) and is the same on every Koodh platform")
     data = await file.read(SEC.MAX_IMAGE_BYTES + 1)
     ext, ctype = SEC.check_image(data, file.content_type)
     path = f"{storage.APP_NAME}/avatars/{user['id']}/{uuid.uuid4()}.{ext}"

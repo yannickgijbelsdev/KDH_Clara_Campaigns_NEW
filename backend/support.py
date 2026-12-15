@@ -367,7 +367,8 @@ async def nx_sync(request: Request):
         email = str(row.get("email") or "").strip().lower()
         if not email or len(email) > 254:
             continue
-        u = await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "is_noxdock_support": {"$ne": True}}, {"_id": 1})
+        u = await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "is_noxdock_support": {"$ne": True}},
+                                    {"_id": 1, "noxdock_avatar_hash": 1})
         if not u:
             continue
         if not row.get("linked"):
@@ -377,6 +378,9 @@ async def nx_sync(request: Request):
         await db.users.update_one({"_id": u["_id"]}, {"$set": {"noxdock_linked": True}})
         if row.get("status") in STATUSES:
             await _set_presence(str(u["_id"]), row["status"], row.get("focus_until"))
+        if (row.get("avatar_hash") or None) != (u.get("noxdock_avatar_hash") or None):
+            import asyncio
+            asyncio.get_event_loop().create_task(store_photo(u["_id"], email, row.get("avatar_hash")))
         applied += 1
     if data.get("full"):
         await db.users.update_many({"noxdock_linked": True, "_id": {"$nin": list(seen)}}, {"$unset": {"noxdock_linked": ""}})
@@ -392,3 +396,28 @@ async def nx_queue(user=Depends(A.get_current_user)):
         return await NX.signed("POST", "/api/integrations/queue", {"email": user.get("email", "")}, timeout=8)
     except Exception:  # noqa: BLE001
         return {"linked": True, "unreachable": True}
+
+
+async def store_photo(oid, email: str, digest):
+    """The profile photo changed in Noxdock: make it this account's Campaigns photo. Older photos stay stored."""
+    import base64
+    import logging
+    import time
+    import uuid
+    try:
+        if not digest:
+            await db.users.update_one({"_id": oid, "noxdock_avatar_hash": {"$exists": True}},
+                                      {"$unset": {"avatar_path": "", "avatar_url": "", "avatar_type": "", "noxdock_avatar_hash": ""},
+                                       "$set": {"avatar_version": int(time.time())}})
+            return
+        got = (await NX.signed("POST", "/api/integrations/avatar", {"email": email, "size": 512}, timeout=20)).get("avatar")
+        if not got:
+            return
+        import storage
+        data, ctype = base64.b64decode(got["data"]), got["type"]
+        ext = "png" if ctype == "image/png" else "jpg"
+        res = storage.put_object(f"{storage.APP_NAME}/avatars/{oid}/{uuid.uuid4()}.{ext}", data, ctype)
+        await db.users.update_one({"_id": oid}, {"$set": {"avatar_path": res["path"], "avatar_url": res["url"], "avatar_type": ctype,
+                                                         "avatar_version": int(time.time()), "noxdock_avatar_hash": got.get("hash") or digest}})
+    except Exception as e:  # noqa: BLE001 — the old photo simply stays
+        logging.getLogger("noxdock").warning(f"photo from Noxdock not stored: {e}")

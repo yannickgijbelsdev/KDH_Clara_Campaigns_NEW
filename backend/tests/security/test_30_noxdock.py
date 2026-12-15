@@ -120,3 +120,24 @@ def test_status_follows_the_noxdock_account(client, db, make_user, login, nx, mo
     assert client.get("/api/noxdock/status").json()["linked"] is True
     _from_noxdock(client, {"full": True, "staff": []})
     assert client.get("/api/noxdock/presence").json()["linked"] is False
+
+
+def test_photo_comes_from_noxdock(client, db, make_user, login, nx, monkeypatch):
+    import asyncio as aio
+    import base64
+    import storage
+    import support as SUPM
+    email, pw, secret = make_user()
+    login(email, pw, secret)
+    _from_noxdock(client, {"staff": [{"email": email, "linked": True, "status": "online"}]})
+    put = []
+    monkeypatch.setattr(storage, "put_object", lambda path, data, ctype: put.append(path) or {"path": path, "url": f"https://obj.test/{path}"})
+
+    async def fake_signed(method, path, payload=None, timeout=20):
+        return {"avatar": {"type": "image/jpeg", "data": base64.b64encode(b"\\xff\\xd8").decode(), "hash": "h1h1h1h1h1h1h1h1"}}
+    monkeypatch.setattr(NX, "signed", fake_signed)
+    u = aio.run(db.users.find_one({"email": email}))
+    aio.run(SUPM.store_photo(u["_id"], email, "h1h1h1h1h1h1h1h1"))
+    u = aio.run(db.users.find_one({"email": email}))
+    assert u["noxdock_avatar_hash"] == "h1h1h1h1h1h1h1h1" and u["avatar_path"] == put[0]
+    assert client.post("/api/auth/avatar", files={"file": ("a.png", b"x", "image/png")}, headers={"Origin": FRONT}).status_code == 409
