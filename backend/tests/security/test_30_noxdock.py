@@ -141,3 +141,29 @@ def test_photo_comes_from_noxdock(client, db, make_user, login, nx, monkeypatch)
     u = aio.run(db.users.find_one({"email": email}))
     assert u["noxdock_avatar_hash"] == "h1h1h1h1h1h1h1h1" and u["avatar_path"] == put[0]
     assert client.post("/api/auth/avatar", files={"file": ("a.png", b"x", "image/png")}, headers={"Origin": FRONT}).status_code == 409
+
+
+def _signed_post(client, path, payload, secret=SECRET):
+    import hashlib
+    import hmac
+    import json as _json
+    body = _json.dumps(payload).encode()
+    ts = int(time.time())
+    msg = f"{ts}\nPOST\n{path}\n{hashlib.sha256(body).hexdigest()}".encode()
+    sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
+    return client.post(path, content=body, headers={"Authorization": f"Noxdock noxdock:{ts}:{sig}", "Content-Type": "application/json"})
+
+
+def test_noxdock_looks_up_accounts_and_workspaces_by_email(client, db, make_user, nx):
+    email, _, _ = make_user(email="contact@bakkerij.be")
+    u = asyncio.run(db.users.find_one({"email": email}))
+    cid = asyncio.run(db.companies.insert_one({"name": "Bakkerij Smets", "owner_id": str(u["_id"]), "member_ids": []})).inserted_id
+    payload = {"emails": ["CONTACT@bakkerij.be", "nobody@example.com"]}
+    assert _signed_post(client, "/api/noxdock/accounts", payload, secret="wrong").status_code == 401
+    assert client.post("/api/noxdock/accounts", json=payload).status_code == 401
+    r = _signed_post(client, "/api/noxdock/accounts", payload)
+    assert r.status_code == 200, r.text
+    acc = r.json()["accounts"]
+    assert len(acc) == 1 and acc[0]["email"] == "contact@bakkerij.be"
+    assert {"tenant_id": str(cid), "tenant_name": "Bakkerij Smets", "role": "owner"} in acc[0]["tenants"]
+    assert "password" not in r.text and "totp" not in r.text

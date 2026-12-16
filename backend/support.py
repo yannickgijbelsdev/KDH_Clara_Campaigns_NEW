@@ -421,3 +421,34 @@ async def store_photo(oid, email: str, digest):
                                                          "avatar_version": int(time.time()), "noxdock_avatar_hash": got.get("hash") or digest}})
     except Exception as e:  # noqa: BLE001 — the old photo simply stays
         logging.getLogger("noxdock").warning(f"photo from Noxdock not stored: {e}")
+
+
+@noxdock_router.post("/accounts")
+async def nx_accounts(request: Request):
+    """Signed by Noxdock: which Campaigns accounts belong to these e-mail addresses (Odoo contacts of one customer)
+    and in which workspaces they work (owner or member). Names, e-mail addresses and workspaces only."""
+    import json as _json
+    import re as _re
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Noxdock is not set up")
+    body = await request.body()
+    if len(body) > 100_000 or not NX.verify_from_noxdock(request.headers.get("authorization", ""), "POST", request.url.path, body):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+    try:
+        emails = sorted({str(e).strip().lower() for e in (_json.loads(body or b"{}").get("emails") or []) if "@" in str(e)})[:500]
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="Bad body")
+    out = []
+    for email in emails:
+        if len(email) > 254:
+            continue
+        u = await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "is_noxdock_support": {"$ne": True}},
+                                    {"_id": 1, "name": 1, "email": 1})
+        if not u:
+            continue
+        uid = str(u["_id"])
+        comps = await db.companies.find({"$or": [{"owner_id": uid}, {"member_ids": uid}]}, {"_id": 1, "name": 1, "owner_id": 1}).to_list(200)
+        out.append({"email": email, "name": u.get("name") or "", "active": True,
+                    "tenants": [{"tenant_id": str(c["_id"]), "tenant_name": c.get("name") or "", "role": "owner" if c.get("owner_id") == uid else "member"}
+                                for c in comps]})
+    return {"platform": "campaigns", "accounts": out}
