@@ -2210,6 +2210,13 @@ async def startup():
     except Exception as exc:
         logger.error(f"index init failed (continuing): {exc}")
     try:
+        # Campaigns has its own keys now: move stored passwords/tokens off the old shared key.
+        moved = await email_util.reencrypt_stored(db)
+        if any(moved.values()):
+            logger.info(f"stored secrets re-encrypted with the current key: {moved}")
+    except Exception as exc:
+        logger.error(f"re-encrypting stored secrets failed (continuing): {exc}")
+    try:
         await _seed_admin("ADMIN2_EMAIL", "ADMIN2_PASSWORD")
     except Exception as exc:
         logger.error(f"admin seed failed (continuing): {exc}")

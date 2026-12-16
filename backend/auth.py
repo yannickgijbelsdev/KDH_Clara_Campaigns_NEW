@@ -17,7 +17,18 @@ ACCESS_TOKEN_HOURS = int(os.environ.get("ACCESS_TOKEN_HOURS", "12"))
 
 
 def get_jwt_secret() -> str:
-    return os.environ["JWT_SECRET"]
+    """Campaigns' own signing key. Falls back to the shared JWT_SECRET (Clara's) until
+    CAMPAIGNS_JWT_SECRET is set, so nothing breaks before the switch."""
+    return os.environ.get("CAMPAIGNS_JWT_SECRET") or os.environ["JWT_SECRET"]
+
+
+def legacy_jwt_secrets() -> list:
+    """Keys that are still accepted but never used to sign anything new: the shared JWT_SECRET
+    that Campaigns used before it had its own. Needed for unsubscribe links in mails that were
+    already sent, and for sessions that started before the switch."""
+    current = get_jwt_secret()
+    old = [os.environ.get("CAMPAIGNS_LEGACY_SECRET"), os.environ.get("JWT_SECRET")]
+    return [k for k in dict.fromkeys(old) if k and k != current]
 
 
 def hash_password(password: str) -> str:
@@ -57,7 +68,20 @@ def create_mfa_token(user_id: str, setup: bool) -> str:
 
 
 def decode_token(token: str) -> dict:
-    return jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    try:
+        return jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise
+    except jwt.InvalidTokenError:
+        # a session that began before Campaigns had its own key: valid until it expires (max ACCESS_TOKEN_HOURS)
+        for old in legacy_jwt_secrets():
+            try:
+                payload = jwt.decode(token, old, algorithms=[JWT_ALGORITHM])
+            except jwt.InvalidTokenError:
+                continue
+            if payload.get("type") == "access":
+                return payload
+        raise
 
 
 def make_totp_secret() -> str:
@@ -112,9 +136,11 @@ def verify_unsub_token(token: str):
         pad = "=" * (-len(token) % 4)
         raw = base64.urlsafe_b64decode(token + pad).decode()
         company_id, contact_id, sig = raw.split(":")
-        expected = hmac.new(get_jwt_secret().encode(), f"{company_id}:{contact_id}".encode(), hashlib.sha256).hexdigest()[:16]
-        if hmac.compare_digest(sig, expected):
-            return company_id, contact_id
+        msg = f"{company_id}:{contact_id}".encode()
+        for key in [get_jwt_secret(), *legacy_jwt_secrets()]:   # links in mails sent before the switch keep working
+            expected = hmac.new(key.encode(), msg, hashlib.sha256).hexdigest()[:16]
+            if hmac.compare_digest(sig, expected):
+                return company_id, contact_id
     except Exception:
         pass
     return None, None

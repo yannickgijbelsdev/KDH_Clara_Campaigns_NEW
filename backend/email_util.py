@@ -17,19 +17,28 @@ from fastapi import HTTPException
 logger = logging.getLogger("clara.email")
 
 
-def _get_fernet():
+def _derived(seed: str) -> Fernet:
     import base64, hashlib
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(seed.encode()).digest()))
+
+
+def _get_fernet():
+    """Encrypts stored passwords/tokens with Campaigns' own key; still reads values that were
+    encrypted with the old key (derived from the shared JWT_SECRET) until they are re-encrypted."""
+    from cryptography.fernet import MultiFernet
+    keys = []
     key = os.environ.get("TOKEN_ENCRYPTION_KEY")
     if key:
         try:
-            return Fernet(key.encode())
+            keys.append(Fernet(key.encode()))
         except Exception:
-            logger.warning("TOKEN_ENCRYPTION_KEY is invalid; deriving key from JWT_SECRET instead")
-    seed = os.environ.get("JWT_SECRET")
-    if not seed:
-        raise RuntimeError("No TOKEN_ENCRYPTION_KEY or JWT_SECRET configured for encryption")
-    derived = base64.urlsafe_b64encode(hashlib.sha256(seed.encode()).digest())
-    return Fernet(derived)
+            logger.warning("TOKEN_ENCRYPTION_KEY is invalid; deriving key from the JWT secret instead")
+    seeds = [os.environ.get("CAMPAIGNS_JWT_SECRET"), os.environ.get("CAMPAIGNS_LEGACY_SECRET"), os.environ.get("JWT_SECRET")]
+    for seed in dict.fromkeys(s for s in seeds if s):
+        keys.append(_derived(seed))
+    if not keys:
+        raise RuntimeError("No TOKEN_ENCRYPTION_KEY or JWT secret configured for encryption")
+    return MultiFernet(keys)
 
 
 def encrypt_secret(value: str) -> str:
@@ -40,6 +49,42 @@ def decrypt_secret(value: str) -> str:
     if not value:
         return ""
     return _get_fernet().decrypt(value.encode()).decode()
+
+
+def reencrypt(value: str) -> str:
+    """Same value, encrypted with the current key. Returned unchanged when the current key already
+    reads it; raises when no key can read it."""
+    mf = _get_fernet()
+    try:
+        mf._fernets[0].decrypt(value.encode())
+        return value
+    except Exception:
+        return mf.rotate(value.encode()).decode()
+
+
+async def reencrypt_stored(db) -> dict:
+    """Move every stored secret to the current key. Idempotent; a value no key can read is left alone."""
+    done = {"smtp_passwords": 0, "qr_tokens": 0, "unreadable": 0}
+    async for c in db.companies.find({"smtp.password_enc": {"$nin": [None, ""]}}, {"_id": 1, "smtp.password_enc": 1}):
+        old = c["smtp"]["password_enc"]
+        try:
+            new = reencrypt(old)
+        except Exception:
+            done["unreadable"] += 1
+            continue
+        if new != old:
+            await db.companies.update_one({"_id": c["_id"], "smtp.password_enc": old}, {"$set": {"smtp.password_enc": new}})
+            done["smtp_passwords"] += 1
+    async for q in db.qr_links.find({"token_enc": {"$nin": [None, ""]}}, {"_id": 1, "token_enc": 1}):
+        try:
+            new = reencrypt(q["token_enc"])
+        except Exception:
+            done["unreadable"] += 1
+            continue
+        if new != q["token_enc"]:
+            await db.qr_links.update_one({"_id": q["_id"], "token_enc": q["token_enc"]}, {"$set": {"token_enc": new}})
+            done["qr_tokens"] += 1
+    return done
 
 EMAIL_BASE_URL = "https://integrations.emergentagent.com"
 EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY", "")
