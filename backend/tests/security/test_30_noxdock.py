@@ -167,3 +167,13 @@ def test_noxdock_looks_up_accounts_and_workspaces_by_email(client, db, make_user
     assert len(acc) == 1 and acc[0]["email"] == "contact@bakkerij.be"
     assert {"tenant_id": str(cid), "tenant_name": "Bakkerij Smets", "role": "owner"} in acc[0]["tenants"]
     assert "password" not in r.text and "totp" not in r.text
+
+
+def test_noxdock_lists_campaigns_workspaces(client, db, nx):
+    cid = asyncio.run(db.companies.insert_one({"name": "Radio GRK nieuwsbrief", "owner_id": "x", "member_ids": []})).inserted_id
+    assert client.post("/api/noxdock/tenants", json={}).status_code == 401
+    assert _signed_post(client, "/api/noxdock/tenants", {}, secret="wrong").status_code == 401
+    r = _signed_post(client, "/api/noxdock/tenants", {"q": "grk"})
+    assert r.status_code == 200, r.text
+    assert {"tenant_id": str(cid), "tenant_name": "Radio GRK nieuwsbrief", "detail": ""} in r.json()["tenants"]
+    assert _signed_post(client, "/api/noxdock/tenants", {"q": "zzz-none"}).json()["tenants"] == []

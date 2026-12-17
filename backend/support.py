@@ -423,6 +423,25 @@ async def store_photo(oid, email: str, digest):
         logging.getLogger("noxdock").warning(f"photo from Noxdock not stored: {e}")
 
 
+@noxdock_router.post("/tenants")
+async def nx_tenants(request: Request):
+    """Signed by Noxdock: Campaigns' workspaces, to link a Noxdock customer to one. Id and name only."""
+    import json as _json
+    import re as _re
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Noxdock is not set up")
+    body = await request.body()
+    if len(body) > 10_000 or not NX.verify_from_noxdock(request.headers.get("authorization", ""), "POST", request.url.path, body):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+    try:
+        q = str(_json.loads(body or b"{}").get("q") or "").strip()[:80]
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="Bad body")
+    filt = {"name": {"$regex": _re.escape(q), "$options": "i"}} if q else {}
+    comps = await db.companies.find(filt, {"_id": 1, "name": 1}).sort("name", 1).to_list(300)
+    return {"platform": "campaigns", "tenants": [{"tenant_id": str(c["_id"]), "tenant_name": c.get("name") or str(c["_id"]), "detail": ""} for c in comps]}
+
+
 @noxdock_router.post("/accounts")
 async def nx_accounts(request: Request):
     """Signed by Noxdock: which Campaigns accounts belong to these e-mail addresses (Odoo contacts of one customer)
