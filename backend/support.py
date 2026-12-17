@@ -289,6 +289,32 @@ async def nx_sso(token: str):
     return resp
 
 
+@noxdock_router.get("/login")
+async def nx_login(token: str):
+    """Sign in on your own Campaigns account with your Noxdock login (Noxdock's app menu). Only accounts a Noxdock
+    colleague is linked to (noxdock_linked), never support accounts or disabled ones; each link works once."""
+    import re as _re
+    from datetime import datetime, timezone
+    from fastapi.responses import RedirectResponse
+    from pymongo.errors import DuplicateKeyError
+    if not NX.enabled():
+        raise HTTPException(status_code=404, detail="Noxdock is not set up")
+    claims = NX.read_login(token)
+    await db.noxdock_logins.create_index("jti", unique=True)
+    try:
+        await db.noxdock_logins.insert_one({"jti": str(claims["jti"]), "email": str(claims["email"]).lower(), "at": datetime.now(timezone.utc).isoformat()})
+    except DuplicateKeyError:
+        raise HTTPException(status_code=401, detail="This sign-in link was already used — open Campaigns again from Noxdock")
+    email = str(claims["email"]).strip().lower()
+    user = await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "noxdock_linked": True, "is_noxdock_support": {"$ne": True}})
+    if not user or user.get("disabled") or user.get("is_blocked") or user.get("active") is False:
+        raise HTTPException(status_code=403, detail="Your Noxdock account isn't linked to an active Clara Campaigns account")
+    import server as S
+    resp = RedirectResponse(url="/", status_code=303)
+    await S._issue_session(user, resp)
+    return resp
+
+
 async def nx_end_if_revoked(user: dict) -> bool:
     """For every request of a Koodh Support account: are its rights still valid? If not, clean up."""
     grant = user.get("noxdock_grant")

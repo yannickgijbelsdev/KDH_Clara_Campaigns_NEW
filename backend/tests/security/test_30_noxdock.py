@@ -177,3 +177,21 @@ def test_noxdock_lists_campaigns_workspaces(client, db, nx):
     assert r.status_code == 200, r.text
     assert {"tenant_id": str(cid), "tenant_name": "Radio GRK nieuwsbrief", "detail": ""} in r.json()["tenants"]
     assert _signed_post(client, "/api/noxdock/tenants", {"q": "zzz-none"}).json()["tenants"] == []
+
+
+def test_sign_in_on_own_account_from_noxdock(client, db, make_user, nx):
+    import uuid as _u
+    email, _, _ = make_user(email="yannick@koodh.com")
+    now = int(time.time())
+
+    def tok(**kw):
+        return jwt.encode({"aud": "noxdock-login", "iss": "noxdock", "email": email, "sub": "s1", "jti": _u.uuid4().hex, "iat": now, "exp": now + 60, **kw},
+                          SECRET, algorithm="HS256")
+    assert client.get("/api/noxdock/login", params={"token": tok()}, follow_redirects=False).status_code == 403     # not linked yet
+    asyncio.run(db.users.update_one({"email": email}, {"$set": {"noxdock_linked": True}}))
+    good = tok()
+    r = client.get("/api/noxdock/login", params={"token": good}, follow_redirects=False)
+    assert r.status_code == 303 and "set-cookie" in r.headers
+    assert client.get("/api/noxdock/login", params={"token": good}, follow_redirects=False).status_code == 401      # once only
+    assert client.get("/api/noxdock/login", params={"token": tok(aud="noxdock-sso")}, follow_redirects=False).status_code == 401
+    assert client.get("/api/noxdock/login", params={"token": tok(exp=now + 3600)}, follow_redirects=False).status_code == 401

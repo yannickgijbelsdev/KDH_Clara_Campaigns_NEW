@@ -108,6 +108,19 @@ def _detail(r) -> str:
         return "Koodh Support could not be reached"
 
 
+def read_login(token: str) -> dict:
+    """A colleague signing in on their OWN Campaigns account from Noxdock: one minute, one time (jti), audience noxdock-login."""
+    _, secret = config()
+    try:
+        claims = jwt.decode(token or "", secret, algorithms=["HS256"], audience="noxdock-login", issuer="noxdock",
+                            options={"require": ["exp", "iat", "jti", "email"]})
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="This sign-in link is invalid or expired — open Campaigns again from Noxdock")
+    if claims["exp"] - claims["iat"] > 120:
+        raise HTTPException(status_code=401, detail="This sign-in link is not valid")
+    return claims
+
+
 def read_sso(token: str) -> dict:
     """The signed hand-over from Noxdock when an agent opens a customer from a ticket."""
     _, secret = config()
