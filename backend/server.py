@@ -254,6 +254,10 @@ async def login(data: LoginInput, request: Request):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     await SEC.clear_hits(acct_key)
+    # Koodh Support staff (an account linked to a Noxdock colleague) sign in through Noxdock only
+    import noxdock as _NX
+    if _NX.enabled() and user.get("noxdock_linked"):
+        raise HTTPException(status_code=403, detail="Koodh Support staff sign in through Noxdock — open Campaigns from the app menu under the Noxdock logo")
     uid = str(user["_id"])
     if not user.get("mfa_enabled"):
         mfa_token = A.create_mfa_token(uid, setup=True)

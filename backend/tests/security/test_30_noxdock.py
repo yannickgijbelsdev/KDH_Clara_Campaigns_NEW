@@ -195,3 +195,14 @@ def test_sign_in_on_own_account_from_noxdock(client, db, make_user, nx):
     assert client.get("/api/noxdock/login", params={"token": good}, follow_redirects=False).status_code == 401      # once only
     assert client.get("/api/noxdock/login", params={"token": tok(aud="noxdock-sso")}, follow_redirects=False).status_code == 401
     assert client.get("/api/noxdock/login", params={"token": tok(exp=now + 3600)}, follow_redirects=False).status_code == 401
+
+
+def test_staff_password_sign_in_closed_once_linked(client, db, make_user, nx, monkeypatch):
+    email, password, _ = make_user(email="lien@koodh.com")
+    asyncio.run(db.users.update_one({"email": email}, {"$set": {"noxdock_linked": True}}))
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 403 and "Noxdock" in r.json()["detail"]
+    assert client.post("/api/auth/login", json={"email": email, "password": "fout-wachtwoord"}).status_code == 401
+    monkeypatch.delenv("NOXDOCK_SECRET")
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200
