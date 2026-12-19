@@ -10,7 +10,7 @@ import requests
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://inbox-pro-64.preview.emergentagent.com").rstrip("/")
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
 ADMIN_PASS = ADMIN_TEST_PASSWORD
-TOTP_SECRET = "VLGJTATFHVFPTFV7Q4FQL3ATFOGVVB5Q"
+TOTP_SECRET = os.environ.get("CAMPAIGNS_TEST_TOTP_SECRET", "")
 
 # Make backend module importable for auth.make_unsub_token + email_util direct call
 sys.path.insert(0, "/app/backend")
