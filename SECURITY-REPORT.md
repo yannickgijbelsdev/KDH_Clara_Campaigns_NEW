@@ -2,6 +2,7 @@
 **Type run:** volledig (nachtelijke run)
 **Repository:** `yannickgijbelsdev/KDH_Clara_Campaigns_NEW` (publiek) – gescand op commit `7ce4cce66612a3d2aea8f8c50ccc94ad6a16ec53`
 **Branch met fixes:** `security/pentest-2026-12-19-0338`
+**Bijgewerkt:** 21-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds 17-12; één nieuwe bevinding (#12), opgelost. Deze run gebruikte geen gitleaks of semgrep: de download werd door de beveiliging van de sessie geblokkeerd. In de plaats kwam een eigen patroonzoektocht over de volledige git-historie. Die leverde geen nieuwe geheimen op ten opzichte van de vorige run.
 
 ## Samenvatting
 | Ernst | Aantal | Opgelost in deze branch |
@@ -9,7 +10,7 @@
 | Kritiek | 1 | deels (uit de huidige code gehaald; rotatie nodig) |
 | Hoog | 1 | deels (uit de huidige code gehaald; controle productie nodig) |
 | Middel | 1 | 1 |
-| Laag | 4 | 1 |
+| Laag | 5 | 2 |
 | Info | 4 | 0 |
 
 De backend is al sterk beveiligd: sessie alleen via httpOnly-cookie met `token_version`-intrekking, TOTP met replay-bescherming, rate limits in Mongo, Origin-check op alle schrijfacties, strikte CORS-lijst, security-headers, SSRF-bescherming met IP-pinning voor SMTP, allowlist voor de QR-koppeling met Clara, en rolcontrole per route (`roles.py`). De grootste risico's zitten in **wachtwoorden en 2FA-sleutels die in de publieke git-geschiedenis staan**.
@@ -85,7 +86,14 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 - **SMTP van klanten**: alleen poorten 25/465/587/2525, alleen publieke IP's, verbinding naar het vooraf gecontroleerde IP (geen DNS-rebinding), wachtwoord versleuteld opgeslagen en nooit teruggestuurd; alleen de eigenaar mag SMTP wijzigen.
 - **Rollen**: elke workspace-route loopt via `scope()` met `roles.ROUTE_RIGHTS`; nieuwe routes zijn standaard dicht voor editors en viewers. IDOR-controles (company_id in elke query) zijn aanwezig.
 
+### 12. [Laag] Vastgezette kwetsbare subpakketten in de frontend (follow-redirects, postcss e.a.) – OPGELOST (run 21-12-2026)
+- **Bestand:** `frontend/package.json` (`postcss` in de devDependencies en het blok `resolutions`)
+- **Wat is het risico?** De `resolutions` hielden oude versies vast, ook na de axios-update uit bevinding 5. follow-redirects 1.16.0 kan inloggegevens in headers meesturen bij een redirect naar een ander domein. postcss 8.5.10 kan bestanden van de buildmachine lezen via een gemanipuleerde source map. Ook shell-quote, fast-uri, qs, svgo en js-yaml stonden op oudere versies.
+- **Hoe zou een aanvaller dit gebruiken (concept):** alleen via kwaadaardige invoer tijdens de build. In de browser gebruikt axios follow-redirects niet, dus bezoekers lopen geen risico.
+- **Fix:** follow-redirects 1.16.3, postcss 8.5.28, shell-quote 1.11.0, fast-uri 3.1.8, qs 6.16.0, svgo 2.8.4 en js-yaml 4.3.2/3.15.2. Allemaal minor of patch.
+
 ## Build- en testresultaten (na de fix)
+- **Run 21-12-2026:** `yarn install` en `yarn build` geslaagd in een kopie zonder de Emergent-devpakketten. De backend is niet gewijzigd. `pip-audit`: geen bekende kwetsbaarheden. `yarn audit` (dependencies) geeft nog 49 meldingen, vooral uit `react-scripts` (bevinding 8) en `zod`.
 - **Backend security-tests** (`backend/tests/security`, in-memory MongoDB, Python 3.13 venv): baseline op `main` 122 geslaagd, 1 overgeslagen; na de fixes **124 geslaagd, 1 overgeslagen** (2 nieuwe tests). De oude end-to-end tests in `backend/tests/test_*.py` vereisen een draaiende server (`CAMPAIGNS_LIVE_TESTS=1`) en zijn niet uitgevoerd; ze zijn wel gecompileerd (`py_compile` OK).
 - **Frontend build**: in een kopie zonder de Emergent-devDependencies (niet bereikbaar vanuit de testomgeving), met de nieuwe versies: `yarn install` OK, `yarn build` **geslaagd**. Met `CI=true` faalt de build op een bestaande lint-waarschuwing (`react-hooks/exhaustive-deps` in `src/context/AuthContext.js` regel 57) die los staat van deze wijzigingen.
 - **pip-audit** (`backend/requirements.txt`, zonder de twee Emergent-pakketten van een privé-URL): geen bekende kwetsbaarheden.
