@@ -4,6 +4,8 @@
 **Branch met fixes:** `security/pentest-2026-12-19-0338`
 **Bijgewerkt:** 21-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds 17-12; één nieuwe bevinding (#12), opgelost. Deze run gebruikte geen gitleaks of semgrep: de download werd door de beveiliging van de sessie geblokkeerd. In de plaats kwam een eigen patroonzoektocht over de volledige git-historie. Die leverde geen nieuwe geheimen op ten opzichte van de vorige run.
 
+**Bijgewerkt:** 22-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds de vorige run (commit `7ce4cce66612a3d2aea8f8c50ccc94ad6a16ec53`). Opnieuw gescand met gitleaks (werkboom en volledige git-historie), semgrep (lokale regelset), pip-audit (de frontend heeft geen lockfile in de repo en de frontend-code is ongewijzigd, dus geen nieuwe npm-audit). Geen nieuwe geheimen en geen nieuwe codeproblemen. Eén nieuw dependency-advies (#13, Info, geen actie nodig). Geen nieuwe code-fixes.
+
 ## Samenvatting
 | Ernst | Aantal | Opgelost in deze branch |
 |---|---|---|
@@ -11,7 +13,7 @@
 | Hoog | 1 | deels (uit de huidige code gehaald; controle productie nodig) |
 | Middel | 1 | 1 |
 | Laag | 5 | 2 |
-| Info | 4 | 0 |
+| Info | 5 | 0 |
 
 De backend is al sterk beveiligd: sessie alleen via httpOnly-cookie met `token_version`-intrekking, TOTP met replay-bescherming, rate limits in Mongo, Origin-check op alle schrijfacties, strikte CORS-lijst, security-headers, SSRF-bescherming met IP-pinning voor SMTP, allowlist voor de QR-koppeling met Clara, en rolcontrole per route (`roles.py`). De grootste risico's zitten in **wachtwoorden en 2FA-sleutels die in de publieke git-geschiedenis staan**.
 
@@ -91,6 +93,11 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 - **Wat is het risico?** De `resolutions` hielden oude versies vast, ook na de axios-update uit bevinding 5. follow-redirects 1.16.0 kan inloggegevens in headers meesturen bij een redirect naar een ander domein. postcss 8.5.10 kan bestanden van de buildmachine lezen via een gemanipuleerde source map. Ook shell-quote, fast-uri, qs, svgo en js-yaml stonden op oudere versies.
 - **Hoe zou een aanvaller dit gebruiken (concept):** alleen via kwaadaardige invoer tijdens de build. In de browser gebruikt axios follow-redirects niet, dus bezoekers lopen geen risico.
 - **Fix:** follow-redirects 1.16.3, postcss 8.5.28, shell-quote 1.11.0, fast-uri 3.1.8, qs 6.16.0, svgo 2.8.4 en js-yaml 4.3.2/3.15.2. Allemaal minor of patch.
+
+### 13. [Info] Nieuw Pillow-advies zonder fix (CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9) – GEEN ACTIE NU (run 22-12-2026)
+- **Bestand:** `backend/requirements.txt` regel 74 (`pillow==13.0.0`).
+- **Wat is het risico?** Sinds de vorige run meldt pip-audit een nieuw advies voor Pillow 13.0.0. In `ImageMath` kan een deling of modulo van de kleinste 32-bit-waarde door -1 het proces laten crashen. Een aanvaller zou een speciaal gemaakte TIFF moeten aanleveren aan code die `ImageMath` met zo'n deling uitvoert. Deze backend gebruikt `ImageMath` nergens (gecontroleerd met grep in de hele repo), dus de kwetsbare code wordt niet bereikt.
+- **Fix:** er is nog geen Pillow-versie met een fix. Bij de eerstvolgende Pillow-release (13.0.1 of later) de pin ophogen. Tot dan niets te doen.
 
 ## Build- en testresultaten (na de fix)
 - **Run 21-12-2026:** `yarn install` en `yarn build` geslaagd in een kopie zonder de Emergent-devpakketten. De backend is niet gewijzigd. `pip-audit`: geen bekende kwetsbaarheden. `yarn audit` (dependencies) geeft nog 49 meldingen, vooral uit `react-scripts` (bevinding 8) en `zod`.
