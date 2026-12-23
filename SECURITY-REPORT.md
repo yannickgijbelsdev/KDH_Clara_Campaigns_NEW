@@ -6,6 +6,8 @@
 
 **Bijgewerkt:** 22-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds de vorige run (commit `7ce4cce66612a3d2aea8f8c50ccc94ad6a16ec53`). Opnieuw gescand met gitleaks (werkboom en volledige git-historie), semgrep (lokale regelset), pip-audit (de frontend heeft geen lockfile in de repo en de frontend-code is ongewijzigd, dus geen nieuwe npm-audit). Geen nieuwe geheimen en geen nieuwe codeproblemen. Eén nieuw dependency-advies (#13, Info, geen actie nodig). Geen nieuwe code-fixes.
 
+**Bijgewerkt:** 23-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds de vorige run (commit `7ce4cce`). Opnieuw gescand met gitleaks (werkboom en volledige historie; de nieuwe treffers in `tests/security/test_15_qr_tracking.py` en `test_18_roles.py` zijn testwaarden, geen echte geheimen) en pip-audit (deze keer ook zonder de privé-pakketten, zodat de rest volledig gecontroleerd is). Nieuw: bevinding 14 en 15 (Info). Geen nieuwe code-fixes. De samenvattingstabel hieronder telt de bevindingen van vóór deze update.
+
 ## Samenvatting
 | Ernst | Aantal | Opgelost in deze branch |
 |---|---|---|
@@ -99,6 +101,18 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 - **Wat is het risico?** Sinds de vorige run meldt pip-audit een nieuw advies voor Pillow 13.0.0. In `ImageMath` kan een deling of modulo van de kleinste 32-bit-waarde door -1 het proces laten crashen. Een aanvaller zou een speciaal gemaakte TIFF moeten aanleveren aan code die `ImageMath` met zo'n deling uitvoert. Deze backend gebruikt `ImageMath` nergens (gecontroleerd met grep in de hele repo), dus de kwetsbare code wordt niet bereikt.
 - **Fix:** er is nog geen Pillow-versie met een fix. Bij de eerstvolgende Pillow-release (13.0.1 of later) de pin ophogen. Tot dan niets te doen.
 
+### 14. [Info] Nieuwe domutils-adviezen in de build-tooling (react-scripts) – AANBEVELING (run 23-12-2026)
+- **Bestand:** `frontend/package.json` (`react-scripts 5.0.1`); er staat geen lockfile in de repo, dus afgeleid uit de afhankelijkheden van `react-scripts 5.0.1`. Dat is dezelfde keten als in GRK, Noxdock en KDH_Clara_NEW, waar `yarn audit` het bevestigt. De bestaande `resolutions` (o.a. `**/postcss-svgo/svgo: 2.8.4`) brengen `domutils` niet boven 2.x.
+- **Wat is het risico?** Op 22-12-2026, na de vorige run, verschenen vijf nieuwe adviezen voor `domutils` tot en met 4.0.2: GHSA-42h4-gpjh-8xhf en GHSA-67qx-9g9r-35qr (hoog) en GHSA-pvqx-4ghw-x6gp, GHSA-5pwf-qwq7-cwxj en GHSA-f3vc-4w2g-4762 (middel). Het gaat telkens om veel CPU-gebruik of een stack overflow bij het verwerken van extreem diep geneste of brede HTML/XML. `domutils` komt hier alleen binnen via de build-keten van `react-scripts` (`svgo` → `css-select` en `html-webpack-plugin` → `pretty-error` → `renderkid` → `css-select`). Die code draait alleen tijdens `yarn build`/`yarn start` op de eigen SVG-, CSS- en HTML-bestanden van het project en zit niet in de bundle die bezoekers krijgen.
+- **Hoe zou een aanvaller dit gebruiken (concept):** alleen door een kwaadaardig, extreem genest SVG- of HTML-bestand in het project of in een dependency te krijgen, zodat de build vastloopt of crasht. Geen risico voor bezoekers of voor de draaiende app.
+- **Fix (aanbeveling):** de fix zit pas in `domutils` 4.1.0, een major-sprong ten opzichte van de 1.x/2.x die `css-select` hier verwacht. Een geforceerde `resolutions`-regel kan de build breken, dus niet toegepast. Neem dit mee in de geplande overstap van CRA/`react-scripts` naar Vite (zie bevinding 8).
+
+### 15. [Info] `litellm 1.80.0` vastgepind maar niet gebruikt – AANBEVELING (run 23-12-2026)
+- **Bestand:** `backend/requirements.txt` regel 57 (`litellm @ https://customer-assets.emergentagent.com/…/litellm-1.80.0-…whl`) en regel 22 (`emergentintegrations==0.2.1`).
+- **Wat is het risico?** Deze wheel komt van een privé-bron en werd in eerdere runs door pip-audit overgeslagen. Versie 1.80.0 heeft 34 bekende adviezen, bijna allemaal over de LiteLLM-proxyserver. De backend van Campaigns importeert `litellm` en `emergentintegrations` nergens (gecontroleerd met grep), dus de pakketten worden alleen mee geïnstalleerd.
+- **Hoe zou een aanvaller dit gebruiken (concept):** niet, zolang de code ze niet gebruikt. Wel vergroot elk ongebruikt pakket het aanvalsoppervlak van het image.
+- **Fix (aanbeveling):** `litellm` en `emergentintegrations` uit `backend/requirements.txt` halen als ze echt niet nodig zijn (eerst testen op preview), of anders een recentere versie (≥ 1.96) gebruiken. Niet aangepast: dit verandert de installatie en vraagt een test van de volledige app.
+
 ## Build- en testresultaten (na de fix)
 - **Run 21-12-2026:** `yarn install` en `yarn build` geslaagd in een kopie zonder de Emergent-devpakketten. De backend is niet gewijzigd. `pip-audit`: geen bekende kwetsbaarheden. `yarn audit` (dependencies) geeft nog 49 meldingen, vooral uit `react-scripts` (bevinding 8) en `zod`.
 - **Backend security-tests** (`backend/tests/security`, in-memory MongoDB, Python 3.13 venv): baseline op `main` 122 geslaagd, 1 overgeslagen; na de fixes **124 geslaagd, 1 overgeslagen** (2 nieuwe tests). De oude end-to-end tests in `backend/tests/test_*.py` vereisen een draaiende server (`CAMPAIGNS_LIVE_TESTS=1`) en zijn niet uitgevoerd; ze zijn wel gecompileerd (`py_compile` OK).
@@ -113,6 +127,8 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 4. **Geschiedenis herschrijven** (na rotatie), bv. met `git filter-repo`, voor: `backend/tests/*.py`, `backend/server.py` (seed-standaardwaarde), `memory/PRD.md`, `test_reports/iteration_*.json`. Dit is pas zinvol na de rotatie: forks en caches kunnen de oude waarden al hebben.
 5. **Testomgeving:** om de oude live-tests te draaien voortaan `CAMPAIGNS_TEST_ADMIN_PASSWORD`, `CAMPAIGNS_TEST_ADMIN_TOTP`, `CAMPAIGNS_TEST_TOTP_SECRET`, enz. als omgevingsvariabelen zetten.
 6. **Aanbevelingen:** SMTP-optie "none" met login blokkeren (6), eenmalige SSO-token in Noxdock (7), migratie weg van react-scripts (8), `CAMPAIGNS_JWT_SECRET`/`TOKEN_ENCRYPTION_KEY` controleren in productie (10).
+7. Aanbeveling: nieuwe `domutils`-adviezen (bevinding 14) meenemen in de overstap naar Vite.
+8. Aanbeveling: ongebruikte `litellm`/`emergentintegrations` uit de requirements halen of upgraden (bevinding 15).
 
 ---
 ⚠️ Niet mergen of deployen zonder akkoord van Yannick.
