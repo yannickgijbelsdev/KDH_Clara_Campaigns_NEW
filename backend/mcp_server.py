@@ -599,6 +599,9 @@ async def list_tokens(user=Depends(A.get_current_user)):
 
 @mcp_router.post("/tokens")
 async def create_token(data: TokenCreate, user=Depends(A.get_current_user)):
+    if user.get("is_noxdock_support"):
+        # Koodh Support rights are temporary (Noxdock grant); a long-lived connector would outlive them.
+        raise HTTPException(status_code=403, detail="Koodh Support accounts can't create AI connectors.")
     await SEC.enforce_limit(f"mcp-token:{user['id']}", 20, 3600, "Too many connectors made in a short time. Try again later.")
     if await db.mcp_tokens.count_documents({"user_id": user["id"]}) >= MAX_TOKENS_PER_USER:
         raise HTTPException(status_code=400, detail="You already have 10 connectors. Remove one first.")
@@ -691,7 +694,8 @@ async def _token_and_user(token: str):
     if not ObjectId.is_valid(doc.get("user_id", "")):
         return None
     user = await db.users.find_one({"_id": ObjectId(doc["user_id"])})
-    if not user or user.get("is_blocked") or user.get("disabled"):
+    if not user or user.get("is_blocked") or user.get("disabled") or user.get("is_noxdock_support"):
+        # Koodh Support accounts only work while their Noxdock grant is active (checked on the web session).
         return None
     user["id"] = str(user.pop("_id"))
     for k in ("password_hash", "totp_secret", "backup_codes", "mfa_pending_secret", "totp_last_step"):
