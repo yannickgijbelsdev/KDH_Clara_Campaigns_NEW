@@ -132,6 +132,58 @@ def read_sso(token: str) -> dict:
     return claims
 
 
+# ── Platform admins and Koodh Support staff only come in through Noxdock (VPN, 2FA and clocked in) ───
+# Closed from the first time an admin came in that way, so nobody is locked out before it works. It then stays closed.
+# Emergency (Noxdock gone): take NOXDOCK_SECRET out of Campaigns' environment.
+VIA = "noxdock"
+THROUGH_NOXDOCK = "Platform admins and Koodh Support sign in through Noxdock, on the Koodh VPN"
+_closed = {"at": 0.0, "value": False}
+CLOSED_CHECK_SECONDS = 30
+
+
+def is_staff(user: Optional[dict]) -> bool:
+    """Admin of the whole platform, or linked to a Noxdock colleague. Owners and managers of a workspace are not."""
+    return (user or {}).get("role") == "admin" or bool((user or {}).get("noxdock_linked"))
+
+
+async def closed() -> bool:
+    """Is every other way in closed for staff? Once closed it is remembered; before that it is looked up every 30 s."""
+    if not enabled():
+        return False
+    if not _closed["value"] and time.time() - _closed["at"] > CLOSED_CHECK_SECONDS:
+        from db import db
+        _closed.update(at=time.time(), value=bool(await db.settings.find_one({"_id": "noxdock_signin", "closed_at": {"$ne": None}}, {"_id": 1})))
+    return _closed["value"]
+
+
+async def close_other_ways(user: dict) -> None:
+    if user.get("role") == "admin" and not await closed():
+        from datetime import datetime, timezone
+        from db import db
+        await db.settings.update_one({"_id": "noxdock_signin"}, {"$set": {"closed_at": datetime.now(timezone.utc).isoformat(), "by": str(user["_id"])}}, upsert=True)
+        _closed.update(at=time.time(), value=True)
+
+
+async def session_allowed(user: dict, via: Optional[str]) -> bool:
+    if via == VIA and enabled() and not user.get("noxdock_linked"):
+        return False   # no longer a Noxdock colleague's account: a session made there ends as well
+    return via == VIA or not is_staff(user) or not await closed()
+
+
+async def refuse_password(user: dict) -> None:
+    """After a correct password (or code): staff go to Noxdock instead."""
+    if enabled() and (user.get("noxdock_linked") or (is_staff(user) and await closed())):
+        raise HTTPException(status_code=403, detail=THROUGH_NOXDOCK + (
+            "" if user.get("noxdock_linked") else ". This account isn't linked to a Noxdock colleague yet (Noxdock → Koodh Support staff → Accounts)"))
+
+
+def safe_next(path) -> str:
+    """The page they were on their way to in Campaigns; anything that could lead elsewhere becomes the start page."""
+    import re
+    path = str(path or "")
+    return path if len(path) <= 600 and re.match(r"^/(?![/\\])[^\s\\]*$", path) else "/"
+
+
 async def grant_active(grant_id: str, force: bool = False) -> bool:
     """Is this support grant still valid in Noxdock? Asked at most once a minute per grant."""
     now = time.time()

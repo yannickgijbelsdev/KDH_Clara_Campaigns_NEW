@@ -190,8 +190,8 @@ async def register(data: RegisterInput, request: Request):
 SESSION_COOKIE = "access_token"
 
 
-async def _issue_session(user, response: Response):
-    token = A.create_access_token(str(user["_id"]), user["email"], user.get("token_version", 0))
+async def _issue_session(user, response: Response, via: str = ""):
+    token = A.create_access_token(str(user["_id"]), user["email"], user.get("token_version", 0), via)
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=True,
                         samesite="lax", max_age=A.ACCESS_TOKEN_HOURS * 3600, path="/")
     out = clean(dict(user))
@@ -255,9 +255,8 @@ async def login(data: LoginInput, request: Request):
 
     await SEC.clear_hits(acct_key)
     # Koodh Support staff (an account linked to a Noxdock colleague) sign in through Noxdock only
-    import noxdock as _NX
-    if _NX.enabled() and user.get("noxdock_linked"):
-        raise HTTPException(status_code=403, detail="Koodh Support staff sign in through Noxdock — open Campaigns from the app menu under the Noxdock logo")
+    import noxdock as NX
+    await NX.refuse_password(user)
     uid = str(user["_id"])
     if not user.get("mfa_enabled"):
         mfa_token = A.create_mfa_token(uid, setup=True)
@@ -297,6 +296,8 @@ async def mfa_verify(data: MfaVerifyInput, response: Response):
     if payload.get("setup") and not user.get("mfa_enabled"):
         await db.users.update_one({"_id": user["_id"]}, {"$set": {"mfa_enabled": True}})
         user["mfa_enabled"] = True
+    import noxdock as NX
+    await NX.refuse_password(user)   # linked or closed since the password step
     return await _issue_session(user, response)
 
 
@@ -407,7 +408,8 @@ async def mfa_reset_confirm(data: MfaCodeInput, response: Response, user=Depends
         "$inc": {"token_version": 1}})
     # Other sessions are signed out; this browser gets a fresh session.
     fresh = await db.users.find_one({"_id": full["_id"]})
-    await _issue_session(fresh, response)
+    import noxdock as NX
+    await _issue_session(fresh, response, NX.VIA if user.get("session_via") == NX.VIA else "")
     return {"ok": True, "codes": codes}
 
 

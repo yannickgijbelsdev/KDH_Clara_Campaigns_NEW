@@ -206,3 +206,98 @@ def test_staff_password_sign_in_closed_once_linked(client, db, make_user, nx, mo
     monkeypatch.delenv("NOXDOCK_SECRET")
     r = client.post("/api/auth/login", json={"email": email, "password": password})
     assert r.status_code == 200
+
+
+# ── platform admins and Koodh Support only through Noxdock ────────────────
+@pytest.fixture
+def staff(client, db, nx):
+    import uuid as _u
+    NX._closed.update(at=0.0, value=False)
+
+    def sign_in(email, **claims):
+        now = int(time.time())
+        t = jwt.encode({"aud": "noxdock-login", "iss": "noxdock", "email": email, "sub": "s1", "jti": _u.uuid4().hex, "iat": now, "exp": now + 60, **claims},
+                       SECRET, algorithm="HS256")
+        return client.get("/api/noxdock/login", params={"token": t}, follow_redirects=False)
+    yield sign_in
+    NX._closed.update(at=0.0, value=False)
+
+
+def _link(db, email, on=True):
+    asyncio.run(db.users.update_one({"email": email}, {"$set": {"noxdock_linked": True}} if on else {"$unset": {"noxdock_linked": ""}}))
+
+
+def test_every_other_way_closes_after_the_first_noxdock_sign_in(client, db, make_user, login, staff):
+    boss, pw, secret = make_user(email="boss@koodh.com", role="admin")
+    other, pw2, secret2 = make_user(email="other@koodh.com", role="admin")
+    owner, pw3, secret3 = make_user(email="owner@bakkerij.be")
+    old = login(other, pw2, secret2)                                             # nothing closed before it works
+    half = client.post("/api/auth/login", json={"email": other, "password": pw2}).json()["mfa_token"]
+    _link(db, owner)
+    assert staff(owner).status_code == 303                                       # a colleague without platform rights closes nothing
+    client.cookies.set("access_token", old)
+    assert client.get("/api/auth/me").status_code == 200
+    _link(db, owner, on=False)
+    _link(db, boss)
+    client.cookies.clear()
+    assert staff(boss).status_code == 303
+    assert client.get("/api/auth/me").json()["user"]["email"] == boss
+    client.cookies.clear()
+    client.cookies.set("access_token", old)
+    assert client.get("/api/auth/me").status_code == 401                         # the password session of before is over
+    client.cookies.clear()
+    r = client.post("/api/auth/login", json={"email": other, "password": pw2})
+    assert r.status_code == 403 and "Noxdock" in r.json()["detail"] and "linked" in r.json()["detail"]
+    from conftest import totp_code
+    r = client.post("/api/auth/mfa/verify", json={"mfa_token": half, "code": totp_code(secret2, 1)})
+    assert r.status_code == 403 and "Noxdock" in r.json()["detail"]              # half-way through signing in: no
+    login(owner, pw3, secret3)                                                   # owners of a workspace: as before
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_noxdock_session_ends_when_the_link_goes(client, db, make_user, staff):
+    boss, _, _ = make_user(email="boss@koodh.com", role="admin")
+    _link(db, boss)
+    staff(boss)
+    assert client.get("/api/auth/me").status_code == 200
+    r = _from_noxdock(client, {"full": True, "staff": [], "lookup": ["BOSS@koodh.com", "nobody@koodh.com", 4]})
+    assert r.json()["found"] == [boss]                                           # Noxdock may link the same address
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_new_authenticator_keeps_the_noxdock_session(client, db, make_user, staff):
+    from conftest import totp_code
+    boss, pw, secret = make_user(email="boss@koodh.com", role="admin")
+    _link(db, boss)
+    staff(boss)
+    h = {"Origin": FRONT}
+    new = client.post("/api/auth/mfa/reset/start", json={"password": pw, "code": totp_code(secret)}, headers=h).json()["secret"]
+    assert client.post("/api/auth/mfa/reset/confirm", json={"code": totp_code(new)}, headers=h).status_code == 200
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_ai_connector_of_an_admin_needs_a_noxdock_colleague(client, db, make_user, staff):
+    import mcp_server as M
+    boss, _, _ = make_user(email="boss@koodh.com", role="admin")
+    u = asyncio.run(db.users.find_one({"email": boss}))
+    tok = M.TOKEN_PREFIX + "x"
+    asyncio.run(db.mcp_tokens.insert_one({"id": "m1", "user_id": str(u["_id"]), "token_hash": M._hash(tok), "expires_at": "2099-01-01T00:00:00+00:00"}))
+    assert asyncio.run(M._token_and_user(tok))
+    asyncio.run(db.settings.insert_one({"_id": "noxdock_signin", "closed_at": "2026-12-28T00:00:00+00:00"}))
+    NX._closed.update(at=0.0, value=False)
+    assert asyncio.run(M._token_and_user(tok)) is None
+    _link(db, boss)
+    assert asyncio.run(M._token_and_user(tok))
+
+
+def test_start_page_the_way_back_and_the_marked_browser(client, db, make_user, staff):
+    assert client.get("/api/noxdock/start").json() == {"enabled": True, "url": "https://noxdock.test/open/campaigns"}
+    boss, _, _ = make_user(email="boss@koodh.com", role="admin")
+    _link(db, boss)
+    assert staff(boss, next="/campaigns?x=1").headers["location"] == "/campaigns?x=1"
+    for bad in ("https://evil.test", "//evil.test", "/\\evil.test", "javascript:1", "/x\r\ny"):
+        assert staff(boss, next=bad).headers["location"] == "/"
+    now = int(time.time())
+    t = jwt.encode({"aud": "noxdock-login", "iss": "noxdock", "email": boss, "jti": "mark", "iat": now, "exp": now + 60}, SECRET, algorithm="HS256")
+    r = client.get("/api/noxdock/login", params={"token": t}, headers={"X-Forwarded-Host": "campaigns.koodh.com"}, follow_redirects=False)
+    assert any(v.startswith("koodh_staff=1") and "Domain=.koodh.com" in v for v in r.headers.get_list("set-cookie"))

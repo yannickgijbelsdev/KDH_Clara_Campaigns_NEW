@@ -693,6 +693,11 @@ async def _token_and_user(token: str):
     user = await db.users.find_one({"_id": ObjectId(doc["user_id"])})
     if not user or user.get("is_blocked") or user.get("disabled"):
         return None
+    # An AI connector can't be on the VPN. One of a platform admin works while a Noxdock colleague stands behind the
+    # account; making one takes a session from Noxdock.
+    import noxdock as NX
+    if NX.is_staff(user) and not user.get("noxdock_linked") and await NX.closed():
+        return None
     user["id"] = str(user.pop("_id"))
     for k in ("password_hash", "totp_secret", "backup_codes", "mfa_pending_secret", "totp_last_step"):
         user.pop(k, None)

@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
-import api, { formatApiErrorDetail } from "@/lib/api";
+import api, { API, formatApiErrorDetail } from "@/lib/api";
+import NoxdockSignIn from "@/components/NoxdockSignIn";
 import { ClaraMark } from "@/components/Logo";
 import { WelcomeOverlay } from "@/components/ProgressOverlay";
 import { Loader2 } from "lucide-react";
@@ -221,6 +222,7 @@ export default function Login() {
                       {view === "login" ? "Register" : "Sign in"}
                     </button>
                   </p>
+                  {view === "login" && <NoxdockSignIn api={API} who="Platform admin or Koodh Support?" />}
                 </motion.div>
               )}
 
