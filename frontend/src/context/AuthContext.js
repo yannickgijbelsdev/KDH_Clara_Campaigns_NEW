@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import api from "@/lib/api";
+import { signedIn, signedOut } from "@/components/NoxdockSignIn";
 
 const AuthContext = createContext(null);
 
@@ -35,6 +36,7 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await api.get("/auth/me");
       setUser(data.user);
+      signedIn();
       await loadCompanies();
     } catch {
       setUser(false);
@@ -62,6 +64,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    signedOut();
     try { await api.post("/auth/logout"); } catch {}
     localStorage.removeItem("clara_company");
     setUser(false);

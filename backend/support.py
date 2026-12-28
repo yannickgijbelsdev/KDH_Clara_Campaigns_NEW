@@ -241,6 +241,13 @@ async def nx_status(user=Depends(A.get_current_user)):
             "linked": bool(NX.enabled() and user.get("noxdock_linked"))}
 
 
+@noxdock_router.get("/start")
+async def nx_start():
+    """For the sign-in page, before anybody is signed in: the page in Noxdock where staff sign in for Campaigns."""
+    url, _ = NX.config()
+    return {"enabled": NX.enabled(), "url": f"{url}/open/campaigns" if NX.enabled() else None}
+
+
 @noxdock_router.get("/widget-token")
 async def nx_widget_token(workspace_id: Optional[str] = None, page_url: str = "", user=Depends(A.get_current_user)):
     if not NX.enabled():
@@ -290,8 +297,8 @@ async def nx_sso(token: str):
 
 
 @noxdock_router.get("/login")
-async def nx_login(token: str):
-    """Sign in on your own Campaigns account with your Noxdock login (Noxdock's app menu). Only accounts a Noxdock
+async def nx_login(token: str, request: Request):
+    """Sign in on your own Campaigns account with your Noxdock login (Noxdock's app menu, or sent there by the sign-in page). Only accounts a Noxdock
     colleague is linked to (noxdock_linked), never support accounts or disabled ones; each link works once."""
     import re as _re
     from datetime import datetime, timezone
@@ -310,9 +317,30 @@ async def nx_login(token: str):
     if not user or user.get("disabled") or user.get("is_blocked") or user.get("active") is False:
         raise HTTPException(status_code=403, detail="Your Noxdock account isn't linked to an active Clara Campaigns account")
     import server as S
-    resp = RedirectResponse(url="/", status_code=303)
-    await S._issue_session(user, resp)
+    resp = RedirectResponse(url=NX.safe_next(claims.get("next")), status_code=303)
+    await S._issue_session(user, resp, NX.VIA)
+    await NX.close_other_ways(user)
+    remember_staff_browser(resp, request)
     return resp
+
+
+def remember_staff_browser(resp: Response, request: Request) -> None:
+    """Not a secret and no right to anything: it only tells the sign-in pages of all Koodh apps that a colleague
+    uses this browser, so they go to Noxdock by themselves."""
+    host = (request.headers.get("x-forwarded-host") or request.url.hostname or "").split(",")[0].strip().split(":")[0].lower()
+    if host.endswith(".koodh.com"):
+        resp.set_cookie("koodh_staff", "1", max_age=180 * 86400, domain=".koodh.com", secure=True, samesite="lax", path="/")
+
+
+async def _staff_accounts(emails) -> list:
+    """Which of these colleagues have a platform admin account here with the same address."""
+    import re as _re
+    out = []
+    for email in {str(e).strip().lower() for e in (emails if isinstance(emails, list) else [])[:200]}:
+        if "@" in email and len(email) <= 254 and await db.users.find_one({"email": {"$regex": f"^{_re.escape(email)}$", "$options": "i"}, "role": "admin",
+                                                                           "is_noxdock_support": {"$ne": True}}, {"_id": 1}):
+            out.append(email)
+    return sorted(out)
 
 
 async def nx_end_if_revoked(user: dict) -> bool:
@@ -410,7 +438,7 @@ async def nx_sync(request: Request):
         applied += 1
     if data.get("full"):
         await db.users.update_many({"noxdock_linked": True, "_id": {"$nin": list(seen)}}, {"$unset": {"noxdock_linked": ""}})
-    return {"ok": True, "applied": applied}
+    return {"ok": True, "applied": applied, "found": await _staff_accounts(data.get("lookup"))}
 
 
 @noxdock_router.get("/queue")

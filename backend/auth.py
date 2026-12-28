@@ -42,15 +42,16 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, email: str, token_version: int = 0) -> str:
+def create_access_token(user_id: str, email: str, token_version: int = 0, via: str = "") -> str:
     """Session token. `tv` must match the user's token_version, so bumping
-    that version (logout, password change/reset, 2FA reset) revokes it."""
+    that version (logout, password change/reset, 2FA reset) revokes it. `via` says they came from Noxdock."""
     payload = {
         "sub": user_id,
         "email": email,
         "type": "access",
         "tv": int(token_version or 0),
         "exp": datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_HOURS),
+        **({"via": via} if via else {}),
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
@@ -174,6 +175,11 @@ async def get_current_user(request: Request) -> dict:
             from support import nx_end_if_revoked
             if await nx_end_if_revoked(user):
                 raise HTTPException(status_code=401, detail="Your Koodh Support rights here have ended")
+        else:
+            import noxdock as NX
+            if not await NX.session_allowed(user, payload.get("via")):
+                raise HTTPException(status_code=401, detail=NX.THROUGH_NOXDOCK)
+        user["session_via"] = payload.get("via") or "password"
         user.pop("password_hash", None)
         user.pop("totp_secret", None)
         user.pop("backup_codes", None)
