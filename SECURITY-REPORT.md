@@ -8,6 +8,8 @@
 
 **Bijgewerkt:** 23-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds de vorige run (commit `7ce4cce`). Opnieuw gescand met gitleaks (werkboom en volledige historie; de nieuwe treffers in `tests/security/test_15_qr_tracking.py` en `test_18_roles.py` zijn testwaarden, geen echte geheimen) en pip-audit (deze keer ook zonder de privé-pakketten, zodat de rest volledig gecontroleerd is). Nieuw: bevinding 14 en 15 (Info). Geen nieuwe code-fixes. De samenvattingstabel hieronder telt de bevindingen van vóór deze update.
 
+**Bijgewerkt:** 28-12-2026 18:38 (incrementele run) – nieuwe commit `885f40a8af22d0a4a760d6f0af754ffa6a455ebc` op `main` (platformbeheerders en Koodh Support melden zich enkel nog aan via Noxdock) nagekeken en in deze branch gemerged (gewone merge). Nagekeken met gitleaks (geen geheimen) en een handmatige review; semgrep kon niet draaien (register `semgrep.dev` geblokkeerd door de netwerkinstellingen van de sessie). Geen nieuwe Kritiek/Hoog/Middel. Nieuw: bevinding 16 (Laag). Geen nieuwe code-fixes.
+
 ## Samenvatting
 | Ernst | Aantal | Opgelost in deze branch |
 |---|---|---|
@@ -113,7 +115,15 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 - **Hoe zou een aanvaller dit gebruiken (concept):** niet, zolang de code ze niet gebruikt. Wel vergroot elk ongebruikt pakket het aanvalsoppervlak van het image.
 - **Fix (aanbeveling):** `litellm` en `emergentintegrations` uit `backend/requirements.txt` halen als ze echt niet nodig zijn (eerst testen op preview), of anders een recentere versie (≥ 1.96) gebruiken. Niet aangepast: dit verandert de installatie en vraagt een test van de volledige app.
 
+### 16. [Laag] Aanmelden met wachtwoord verraadt bij beheerders of het wachtwoord juist is – AANBEVELING (run 28-12-2026)
+- **Bestand:** `backend/server.py` regel 242–259 (`login`) en regel 300 (`mfa_verify`), met `backend/noxdock.py` (`refuse_password`).
+- **Wat is het risico?** Sinds commit `885f40a` weigert Campaigns de wachtwoord-login van een platformbeheerder (`role == "admin"`) of een aan Noxdock gekoppeld account, zodra de eerste beheerder via Noxdock binnenkwam. Die weigering (403 "sign in through Noxdock") komt pas ná een juist wachtwoord en vóór 2FA. Een fout wachtwoord geeft 401. Het verschil bevestigt dus een juist wachtwoord zonder 2FA, en bij een niet-gekoppeld account ook dat het om een beheerder gaat. Een sessie krijgt de aanvaller niet (`session_allowed` weigert elke niet-Noxdock-sessie van staff). De rate limit (5 fouten per account, 20 per IP per 15 minuten) beperkt het verder; een juist wachtwoord reset de teller van het account wel (`clear_hits`).
+- **Hoe zou een aanvaller dit gebruiken (concept):** Gelekte wachtwoorden uitproberen op het adres van een beheerder; een 403 bevestigt het juiste, dat daarna op andere diensten geprobeerd wordt.
+- **Fix (aanbeveling, niet toegepast omdat het de melding voor je collega's verandert):** Voor staff-accounts hetzelfde antwoord geven als bij een fout wachtwoord, of de check vóór de wachtwoordcontrole doen met een algemene melding die ook bij een fout wachtwoord komt. De wachtwoorden van beheerders die enkel nog via Noxdock binnenkomen, kun je op een lange willekeurige waarde zetten.
+
 ## Build- en testresultaten (na de fix)
+
+**Run 28-12-2026 18:38:** geen code gewijzigd door deze run, dus geen nieuwe build. Er draait geen CI op deze repository.
 - **Run 21-12-2026:** `yarn install` en `yarn build` geslaagd in een kopie zonder de Emergent-devpakketten. De backend is niet gewijzigd. `pip-audit`: geen bekende kwetsbaarheden. `yarn audit` (dependencies) geeft nog 49 meldingen, vooral uit `react-scripts` (bevinding 8) en `zod`.
 - **Backend security-tests** (`backend/tests/security`, in-memory MongoDB, Python 3.13 venv): baseline op `main` 122 geslaagd, 1 overgeslagen; na de fixes **124 geslaagd, 1 overgeslagen** (2 nieuwe tests). De oude end-to-end tests in `backend/tests/test_*.py` vereisen een draaiende server (`CAMPAIGNS_LIVE_TESTS=1`) en zijn niet uitgevoerd; ze zijn wel gecompileerd (`py_compile` OK).
 - **Frontend build**: in een kopie zonder de Emergent-devDependencies (niet bereikbaar vanuit de testomgeving), met de nieuwe versies: `yarn install` OK, `yarn build` **geslaagd**. Met `CI=true` faalt de build op een bestaande lint-waarschuwing (`react-hooks/exhaustive-deps` in `src/context/AuthContext.js` regel 57) die los staat van deze wijzigingen.
