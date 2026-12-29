@@ -10,6 +10,8 @@
 
 **Bijgewerkt:** 28-12-2026 18:38 (incrementele run) – nieuwe commit `885f40a8af22d0a4a760d6f0af754ffa6a455ebc` op `main` (platformbeheerders en Koodh Support melden zich enkel nog aan via Noxdock) nagekeken en in deze branch gemerged (gewone merge). Nagekeken met gitleaks (geen geheimen) en een handmatige review; semgrep kon niet draaien (register `semgrep.dev` geblokkeerd door de netwerkinstellingen van de sessie). Geen nieuwe Kritiek/Hoog/Middel. Nieuw: bevinding 16 (Laag). Geen nieuwe code-fixes.
 
+**Bijgewerkt:** 29-12-2026 03:38 (volledige run) – `main` ongewijzigd sinds de vorige run (commit `885f40a`). Opnieuw gescand met gitleaks (werkboom en volledige historie van alle branches: geen nieuwe geheimen, alleen de bekende treffers) en pip-audit (geen nieuwe adviezen ten opzichte van de vorige run). Nieuw: **bevinding 17 (Info, aanbeveling)**. Geen nieuwe code-fixes, dus geen nieuwe build nodig. De samenvattingstabel hieronder telt de bevindingen van vóór deze update.
+
 ## Samenvatting
 | Ernst | Aantal | Opgelost in deze branch |
 |---|---|---|
@@ -121,6 +123,12 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 - **Hoe zou een aanvaller dit gebruiken (concept):** Gelekte wachtwoorden uitproberen op het adres van een beheerder; een 403 bevestigt het juiste, dat daarna op andere diensten geprobeerd wordt.
 - **Fix (aanbeveling, niet toegepast omdat het de melding voor je collega's verandert):** Voor staff-accounts hetzelfde antwoord geven als bij een fout wachtwoord, of de check vóór de wachtwoordcontrole doen met een algemene melding die ook bij een fout wachtwoord komt. De wachtwoorden van beheerders die enkel nog via Noxdock binnenkomen, kun je op een lange willekeurige waarde zetten.
 
+### 17. [Info] Nieuw advies voor webpack-dev-middleware in de dev-server (react-scripts) – AANBEVELING (run 29-12-2026)
+- **Bestand:** `frontend/package.json` (`react-scripts 5.0.1` → `webpack-dev-server 4` → `webpack-dev-middleware 5.3.4`); vastgesteld met de versie die `react-scripts 5.0.1` vastlegt (een volledige `npm audit` lukte niet: de privé-pakketbron van Emergent is vanuit de testomgeving niet bereikbaar).
+- **Wat is het risico?** GHSA-g84c-rxfj-3j2c (hoog volgens de advisory): path traversal in webpack-dev-middleware vóór 7.4.6 als `publicPath` niet op een `/` eindigt. Dit pakket draait alleen tijdens `yarn start` (de lokale dev-server) en zit niet in de productiebuild die bezoekers krijgen. CRA zet `publicPath` standaard op `/`, dus de kwetsbare situatie doet zich hier normaal niet voor.
+- **Hoe zou een aanvaller dit gebruiken (concept):** iemand die de dev-server van een ontwikkelaar kan bereiken (bv. op hetzelfde netwerk) vraagt met een gemanipuleerd pad bestanden buiten de buildmap op. Niet van toepassing op productie.
+- **Fix (aanbeveling):** de fix zit pas in de 7.x-reeks, die niet samengaat met `webpack-dev-server 4` uit `react-scripts`. Een geforceerde `resolutions`-regel breekt de dev-server, dus niet toegepast. Meenemen in de overstap van CRA naar Vite; tot dan de dev-server niet op een publiek of gedeeld netwerk draaien.
+
 ## Build- en testresultaten (na de fix)
 
 **Run 28-12-2026 18:38:** geen code gewijzigd door deze run, dus geen nieuwe build. Er draait geen CI op deze repository.
@@ -139,6 +147,7 @@ Getest met: gitleaks (volledige geschiedenis), eigen grep op de geschiedenis, se
 6. **Aanbevelingen:** SMTP-optie "none" met login blokkeren (6), eenmalige SSO-token in Noxdock (7), migratie weg van react-scripts (8), `CAMPAIGNS_JWT_SECRET`/`TOKEN_ENCRYPTION_KEY` controleren in productie (10).
 7. Aanbeveling: nieuwe `domutils`-adviezen (bevinding 14) meenemen in de overstap naar Vite.
 8. Aanbeveling: ongebruikte `litellm`/`emergentintegrations` uit de requirements halen of upgraden (bevinding 15).
+- Aanbeveling (run 29-12-2026): het nieuwe webpack-dev-middleware-advies (GHSA-g84c-rxfj-3j2c) meenemen in de overstap van CRA/`react-scripts` naar Vite.
 
 ---
 ⚠️ Niet mergen of deployen zonder akkoord van Yannick.
