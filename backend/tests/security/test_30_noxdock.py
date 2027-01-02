@@ -301,3 +301,26 @@ def test_start_page_the_way_back_and_the_marked_browser(client, db, make_user, s
     t = jwt.encode({"aud": "noxdock-login", "iss": "noxdock", "email": boss, "jti": "mark", "iat": now, "exp": now + 60}, SECRET, algorithm="HS256")
     r = client.get("/api/noxdock/login", params={"token": t}, headers={"X-Forwarded-Host": "campaigns.koodh.com"}, follow_redirects=False)
     assert any(v.startswith("koodh_staff=1") and "Domain=.koodh.com" in v for v in r.headers.get_list("set-cookie"))
+
+
+def _agent(email, app="campaigns", secret=SECRET, aud="noxdock-agent", ttl=120):
+    now = int(time.time())
+    return "nox_" + jwt.encode({"aud": aud, "iss": "noxdock", "app": app, "email": email, "iat": now, "exp": now + ttl}, secret, "HS256")
+
+
+def _mcp(c, token, method="tools/list", params=None):
+    return c.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_an_agent_of_noxdock_works_with_the_account_of_its_colleague(client, make_user, db, nx):
+    mail, _, _ = make_user()
+    other = asyncio.run(db.companies.insert_one({"name": "Not mine", "owner_id": "someone", "member_ids": []})).inserted_id
+    assert _mcp(client, _agent(mail)).status_code == 401                      # not linked to a colleague
+    asyncio.run(db.users.update_one({"email": mail}, {"$set": {"noxdock_linked": True}}))
+    assert "send_campaign" in _mcp(client, _agent(mail.upper())).text
+    r = _mcp(client, _agent(mail), "tools/call", {"name": "list_campaigns", "arguments": {"workspace": str(other)}}).json()["result"]
+    assert r["isError"] and "No workspace" in r["content"][0]["text"]
+    for bad in (_agent(mail, app="clara"), _agent(mail, secret="nope"), _agent(mail, aud="noxdock-login"), _agent(mail, ttl=3600), _agent(mail, ttl=-5), _agent(".*"), "nox_"):
+        assert _mcp(client, bad).status_code == 401
+    asyncio.run(db.users.update_one({"email": mail}, {"$set": {"disabled": True}}))
+    assert _mcp(client, _agent(mail)).status_code == 401

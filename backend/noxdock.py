@@ -205,3 +205,20 @@ async def report(grant_id: str, action: str, detail: str = ""):
         await signed("POST", f"/api/integrations/grants/{grant_id}/events", {"action": action[:80], "detail": detail[:500]}, timeout=6)
     except Exception:  # noqa: BLE001
         pass
+
+AGENT_PREFIX = "nox_"
+
+
+def read_agent(token: str) -> Optional[str]:
+    """An agent of Noxdock that works for a colleague. Noxdock signs a pass of two minutes for every call; returns the address of
+    the account it acts as, or None. The caller still checks that the account is linked and not blocked."""
+    if not enabled() or not (token or "").startswith(AGENT_PREFIX) or len(token) > 1500:
+        return None
+    try:
+        claims = jwt.decode(token[len(AGENT_PREFIX):], config()[1], algorithms=["HS256"], audience="noxdock-agent", issuer="noxdock",
+                            options={"require": ["exp", "iat", "email", "app"]})
+    except jwt.PyJWTError:
+        return None
+    if claims["app"] != "campaigns" or claims["exp"] - claims["iat"] > 180:
+        return None
+    return str(claims["email"]).strip().lower() or None

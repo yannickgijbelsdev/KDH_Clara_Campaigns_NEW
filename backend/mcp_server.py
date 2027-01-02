@@ -682,7 +682,22 @@ async def mcp_activity(limit: int = 200, user=Depends(A.get_current_user)):
     return {"items": await db.mcp_activity.find({"user_id": user["id"]}, {"_id": 0}).sort("at", -1).to_list(limit)}
 
 
+async def _agent_of_noxdock(token: str):
+    """A Noxdock agent, on the account of the colleague it works for: everything that colleague may do, and nothing more."""
+    import noxdock as NX
+    email = NX.read_agent(token)
+    user = await db.users.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}, "noxdock_linked": True}) if email else None
+    if not user or user.get("is_blocked") or user.get("disabled"):
+        return None
+    user["id"] = str(user.pop("_id"))
+    for k in ("password_hash", "totp_secret", "backup_codes", "mfa_pending_secret", "totp_last_step"):
+        user.pop(k, None)
+    return {"id": f"noxdock:{user['id']}", "name": "Noxdock agents", "client": "Noxdock", "scopes": list(SCOPES), "workspaces": []}, user
+
+
 async def _token_and_user(token: str):
+    if token and token.startswith("nox_"):
+        return await _agent_of_noxdock(token)
     if not token or not token.startswith(TOKEN_PREFIX) or len(token) > 120:
         return None
     doc = await db.mcp_tokens.find_one({"token_hash": _hash(token)})
