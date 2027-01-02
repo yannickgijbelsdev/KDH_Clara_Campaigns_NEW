@@ -8,8 +8,8 @@ import requests
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://inbox-pro-64.preview.emergentagent.com").rstrip("/")
 CROSS_ORIGIN = "https://app.example.com"
 ADMIN_EMAIL = "admin@claracampaigns.com"
-ADMIN_PASSWORD = "Admin123!"
-ADMIN_TOTP_SECRET = "UPC5QPTQXSSHNMXXCMSUNFBDBFPBSTEQ"
+ADMIN_PASSWORD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PASSWORD", "")
+ADMIN_TOTP_SECRET = os.environ.get("CAMPAIGNS_TEST_ADMIN_TOTP_SECRET", "")
 
 
 # ---------- CORS: actual (simple) responses ----------

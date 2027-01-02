@@ -17,7 +17,7 @@ import requests
 BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://inbox-pro-64.preview.emergentagent.com"
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
 ADMIN_PASSWORD = ADMIN_TEST_PASSWORD
-ADMIN_TOTP = "VLGJTATFHVFPTFV7Q4FQL3ATFOGVVB5Q"
+ADMIN_TOTP = os.environ.get("CAMPAIGNS_TEST_ADMIN_TOTP", "")
 
 
 # ---------- auth helper ----------

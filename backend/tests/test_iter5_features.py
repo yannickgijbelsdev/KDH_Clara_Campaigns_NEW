@@ -15,12 +15,12 @@ API = f"{BASE_URL}/api"
 mongo = MongoClient("mongodb://localhost:27017")["test_database"]
 
 ADMIN_EMAIL = "admin@claracampaigns.com"
-ADMIN_PWD = "Admin123!"
-ADMIN_TOTP = "UPC5QPTQXSSHNMXXCMSUNFBDBFPBSTEQ"
+ADMIN_PWD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PWD", "")
+ADMIN_TOTP = os.environ.get("CAMPAIGNS_TEST_ADMIN_TOTP", "")
 
 NONADMIN_EMAIL = "onboard_test@clara.nl"
-NONADMIN_PWD = "Onboard123!"
-NONADMIN_TOTP = "IYUNR6JWDOD4VR2KLD73NWKCNGJ4TJ7Q"
+NONADMIN_PWD = os.environ.get("CAMPAIGNS_TEST_NONADMIN_PWD", "")
+NONADMIN_TOTP = os.environ.get("CAMPAIGNS_TEST_NONADMIN_TOTP", "")
 
 
 def _mfa_verify(mfa_token, secret, tries=3):

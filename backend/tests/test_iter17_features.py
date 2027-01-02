@@ -16,7 +16,7 @@ if not BASE:
 
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
 ADMIN_PW = ADMIN_TEST_PASSWORD
-TOTP_SECRET = "VLGJTATFHVFPTFV7Q4FQL3ATFOGVVB5Q"
+TOTP_SECRET = os.environ.get("CAMPAIGNS_TEST_TOTP_SECRET", "")
 
 
 @pytest.fixture(scope="module")

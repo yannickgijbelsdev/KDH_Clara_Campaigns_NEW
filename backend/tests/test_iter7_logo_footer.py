@@ -26,8 +26,8 @@ BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 API = f"{BASE_URL}/api"
 
 ADMIN_EMAIL = "admin@claracampaigns.com"
-ADMIN_PWD = "Admin123!"
-ADMIN_TOTP = "UPC5QPTQXSSHNMXXCMSUNFBDBFPBSTEQ"
+ADMIN_PWD = os.environ.get("CAMPAIGNS_TEST_ADMIN_PWD", "")
+ADMIN_TOTP = os.environ.get("CAMPAIGNS_TEST_ADMIN_TOTP", "")
 
 
 def _mfa_verify(mfa_token, secret, tries=3):

@@ -18,7 +18,7 @@ API = f"{BASE}/api"
 
 ADMIN_EMAIL = "yannick.gijbels@koodh.com"
 ADMIN_PW = ADMIN_TEST_PASSWORD
-ADMIN_API_KEY = "clr_Ed0z2JcUxEhJNGA8nXLDs8e1NnIh1p2M"
+ADMIN_API_KEY = os.environ.get("CAMPAIGNS_TEST_ADMIN_API_KEY", "")
 
 mongo = MongoClient("mongodb://localhost:27017")
 db = mongo["test_database"]

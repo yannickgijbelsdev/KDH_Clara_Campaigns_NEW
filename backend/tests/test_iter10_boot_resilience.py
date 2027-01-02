@@ -13,8 +13,8 @@ BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 API = f"{BASE_URL}/api"
 
 ADMIN_EMAIL = "admin@claracampaigns.com"
-ADMIN_PW = "Admin123!"
-ADMIN_TOTP = "UPC5QPTQXSSHNMXXCMSUNFBDBFPBSTEQ"
+ADMIN_PW = os.environ.get("CAMPAIGNS_TEST_ADMIN_PW", "")
+ADMIN_TOTP = os.environ.get("CAMPAIGNS_TEST_ADMIN_TOTP", "")
 
 
 # --- Backend health ---
